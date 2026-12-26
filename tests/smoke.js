@@ -4,10 +4,11 @@ const { spawn } = require("node:child_process");
 const port = 18347;
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: String(port), OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna" },
+  env: { ...process.env, PORT: String(port), OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_PASSWORD: "ci-admin-password", ADMIN_SESSION_SECRET: "ci-session-secret-at-least-32-characters-long" },
   stdio: ["ignore", "pipe", "pipe"]
 });
 let logs = "";
+let adminCookie = "";
 child.stdout.on("data", chunk => { logs += chunk.toString(); });
 child.stderr.on("data", chunk => { logs += chunk.toString(); });
 
@@ -26,7 +27,7 @@ async function waitForServer() {
 async function json(path, options = {}) {
   const response = await fetch(base + path, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) }
+    headers: { "Content-Type": "application/json", ...(adminCookie ? { Cookie: adminCookie } : {}), ...(options.headers || {}) }
   });
   return { status: response.status, body: await response.json() };
 }
@@ -36,6 +37,23 @@ async function json(path, options = {}) {
     await waitForServer();
     const health = await json("/api/health");
     assert.equal(health.body.status, "online");
+
+    const deniedDashboard = await json("/api/dashboard");
+    assert.equal(deniedDashboard.status, 401, "admin APIs must reject anonymous requests");
+
+    const loginResponse = await fetch(base + "/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: "ci-admin-password" })
+    });
+    const loginBody = await loginResponse.json();
+    assert.equal(loginResponse.status, 200);
+    assert.equal(loginBody.success, true);
+    adminCookie = String(loginResponse.headers.get("set-cookie") || "").split(";")[0];
+    assert.ok(adminCookie.startsWith("ai_office_admin="));
+
+    const allowedDashboard = await json("/api/dashboard");
+    assert.equal(allowedDashboard.status, 200);
 
     const catalog = await json("/api/public/services");
     assert.equal(catalog.status, 200);
@@ -99,7 +117,13 @@ async function json(path, options = {}) {
 
     const deleted = await json(`/api/orders/${id}`, { method: "DELETE" });
     assert.equal(deleted.status, 200);
-    console.log("Smoke tests passed: health, order CRUD, delivery guard, quality guard, AI configuration guard.");
+    const logout = await json("/api/admin/logout", { method: "POST" });
+    assert.equal(logout.status, 200);
+    adminCookie = "";
+    const deniedAfterLogout = await json("/api/orders");
+    assert.equal(deniedAfterLogout.status, 401, "logout must revoke admin access");
+
+    console.log("Smoke tests passed: storefront, server pricing, admin authentication, order CRUD, delivery guard, quality guard, AI configuration guard.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
