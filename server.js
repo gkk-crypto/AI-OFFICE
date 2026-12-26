@@ -581,7 +581,8 @@ const adminFailedAttempts = new Map();
 app.use("/api", (req, res, next) => {
   const isPublic =
     (req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
-    (req.method === "POST" && req.path === "/orders") ||
+    (req.method === "POST" && (req.path === "/orders" || req.path === "/demo/orders")) ||
+    (req.method === "POST" && /^\\/demo\\/orders\\/[^/]+\\/checkout$/.test(req.path)) ||
     (req.method === "GET" && /^\/portal\/orders\/[^/]+$/.test(req.path)) ||
     ((req.method === "GET" || req.method === "POST") && /^\/portal\/orders\/[^/]+\/messages$/.test(req.path));
   if (isPublic) return next();
@@ -1209,6 +1210,9 @@ app.patch(
 
     const order = orders[index];
     if (body.status === "delivered" || body.status === "completed") {
+      if (order.isDemo === true && (order.demoPaymentStatus !== "test_paid" || order.executionMode !== "simulation")) {
+        return res.status(409).json({ success: false, message: "يجب إكمال الدفع والتنفيذ التجريبيين قبل التسليم." });
+      }
       if (order.status !== "review" || order.qualityReview?.passed !== true) {
         return res.status(409).json({
           success: false,
@@ -1445,6 +1449,76 @@ function findCustomerOrder(req, res) {
   return { order, orders };
 }
 
+// DEMO-ONLY CHECKOUT: no payment provider is called and no real payment status is changed.
+app.post("/api/demo/orders", publicOrderRateLimit, (req, res) => {
+  if (process.env.ENABLE_DEMO_WORKFLOW !== "true") return res.status(404).json({ success: false, message: "مسار التجربة غير متاح." });
+  const customerAccessToken = crypto.randomBytes(32).toString("hex");
+  const now = new Date().toISOString();
+  const order = {
+    id: "demo-" + Date.now() + "-" + crypto.randomBytes(4).toString("hex"),
+    isDemo: true, demoPaymentStatus: "unpaid", executionMode: "not_started",
+    customerAccessTokenHash: crypto.createHash("sha256").update(customerAccessToken).digest("hex"),
+    conversation: [], customerName: "عميل تجريبي", customerEmail: "demo@example.invalid",
+    service: "اختبار تجريبي - سيرة ذاتية", price: 0,
+    description: "طلب آلي تجريبي للتحقق من مسار الطلب والدفع الوهمي والتنفيذ والتسليم. لا يمثل خدمة مدفوعة.",
+    status: "new", paymentStatus: "unpaid", quality: 0, assignedEmployee: "CV AI",
+    aiResult: "", createdAt: now, updatedAt: now
+  };
+  const orders = getOrders();
+  orders.push(order);
+  saveOrders(orders);
+  return res.status(201).json({
+    success: true, demo: true, message: "تم إنشاء طلب تجريبي مجاني بقيمة صفر.",
+    order: { id: order.id, price: 0, status: order.status, paymentStatus: order.paymentStatus, demoPaymentStatus: order.demoPaymentStatus },
+    accessToken: customerAccessToken
+  });
+});
+
+app.post("/api/demo/orders/:id/checkout", (req, res) => {
+  if (process.env.ENABLE_DEMO_WORKFLOW !== "true") return res.status(404).json({ success: false, message: "مسار التجربة غير متاح." });
+  const access = findCustomerOrder(req, res);
+  if (!access) return;
+  const { order, orders } = access;
+  if (order.isDemo !== true || Number(order.price) !== 0) return res.status(400).json({ success: false, message: "هذا المسار مخصص للطلبات التجريبية المجانية فقط." });
+  if (order.demoPaymentStatus !== "test_paid") {
+    order.demoPaymentStatus = "test_paid";
+    order.demoPaymentAt = new Date().toISOString();
+    order.updatedAt = order.demoPaymentAt;
+    saveOrders(orders);
+  }
+  return res.json({
+    success: true, demo: true, paymentMode: "simulation",
+    demoPaymentStatus: order.demoPaymentStatus, paymentStatus: order.paymentStatus,
+    amount: 0, charged: false,
+    message: "نجحت محاكاة الدفع فقط. لم يتم الاتصال ببوابة دفع ولم يتم خصم أي مبلغ."
+  });
+});
+
+// Deterministic mock execution for end-to-end testing; never calls an AI or payment provider.
+app.post("/api/orders/:id/demo-execute", (req, res) => {
+  if (process.env.ENABLE_DEMO_WORKFLOW !== "true") return res.status(404).json({ success: false, message: "مسار التجربة غير متاح." });
+  const orders = getOrders();
+  const index = orders.findIndex(item => String(item.id) === String(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: "الطلب غير موجود." });
+  const order = orders[index];
+  if (order.isDemo !== true || order.demoPaymentStatus !== "test_paid" || Number(order.price) !== 0) {
+    return res.status(409).json({ success: false, message: "يلزم طلب تجريبي مجاني واجتياز محاكاة الدفع أولًا." });
+  }
+  order.status = "review";
+  order.executionMode = "simulation";
+  order.aiResult = "هذه نتيجة محاكاة تجريبية لإثبات دورة العمل فقط، وليست مخرجًا فعليًا مولدًا بالذكاء الاصطناعي ولا تُسلّم كخدمة للعميل.";
+  order.quality = 100;
+  order.qualityReview = {
+    passed: true, score: 100,
+    feedback: "اجتازت بيانات المحاكاة فحص اكتمال المسار التجريبي. لم يتم تقييم مخرج خدمة حقيقي.",
+    reviewedAt: new Date().toISOString(), mode: "simulation"
+  };
+  order.humanApprovedAt = null;
+  order.updatedAt = new Date().toISOString();
+  saveOrders(orders);
+  return res.json({ success: true, demo: true, order });
+});
+
 app.get("/api/portal/orders/:id", (req, res) => {
   const access = findCustomerOrder(req, res);
   if (!access) return;
@@ -1456,6 +1530,9 @@ app.get("/api/portal/orders/:id", (req, res) => {
       id: order.id,
       service: order.service,
       status: order.status,
+      isDemo: order.isDemo === true,
+      demoPaymentStatus: order.isDemo === true ? order.demoPaymentStatus : null,
+      executionMode: order.isDemo === true ? order.executionMode : null,
       assignedEmployee: order.assignedEmployee || null,
       aiResult: ["delivered", "completed"].includes(order.status) ? (order.aiResult || "") : "",
       quality: order.quality || 0,
