@@ -52,6 +52,9 @@ async function json(path, options = {}) {
     adminCookie = String(loginResponse.headers.get("set-cookie") || "").split(";")[0];
     assert.ok(adminCookie.startsWith("ai_office_admin="));
 
+    const anonymousCvExport = await fetch(base + "/api/orders/unknown/cv.docx");
+    assert.equal(anonymousCvExport.status, 401, "CV exports must require admin authentication");
+
     const allowedDashboard = await json("/api/dashboard");
     assert.equal(allowedDashboard.status, 200);
 
@@ -91,6 +94,8 @@ async function json(path, options = {}) {
     });
     assert.equal(created.status, 201);
     const id = created.body.order.id;
+    const emptyCvExport = await json(`/api/orders/${id}/cv.docx`);
+    assert.equal(emptyCvExport.status, 409, "CV export must reject orders without a generated CV result");
 
     const executeBeforePayment = await json(`/api/orders/${id}/execute`, {
       method: "POST",
