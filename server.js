@@ -682,11 +682,9 @@ ${result}
 app.get("/api/dashboard", (req, res) => {
   const orders = getOrders();
 
-  const revenue = orders.reduce(
-    (total, order) =>
-      total + Number(order.price || 0),
-    0
-  );
+  const revenue = orders
+    .filter(order => order.paymentStatus === "paid")
+    .reduce((total, order) => total + Number(order.price || 0), 0);
 
   const paidOrders = orders.filter(
     order => order.paymentStatus === "paid"
@@ -910,6 +908,14 @@ app.post(
       return res.status(404).json({
         success: false,
         message: "الطلب غير موجود"
+      });
+    }
+
+    if (orders[index].paymentStatus !== "paid") {
+      return res.status(409).json({
+        success: false,
+        code: "PAYMENT_REQUIRED",
+        message: "لا يمكن بدء التنفيذ قبل تأكيد استلام قيمة الطلب."
       });
     }
 
@@ -1242,6 +1248,12 @@ app.patch(
 
     const order = orders[index];
     if (body.status === "delivered" || body.status === "completed") {
+      if (order.paymentStatus !== "paid") {
+        return res.status(409).json({
+          success: false,
+          message: "لا يمكن تسليم الطلب قبل تأكيد الدفع."
+        });
+      }
       if (order.status !== "review" || order.qualityReview?.passed !== true) {
         return res.status(409).json({
           success: false,
@@ -1312,8 +1324,14 @@ app.patch(
       });
     }
 
-    orders[index].paymentStatus =
-      body.paymentStatus;
+    if ((orders[index].status === "delivered" || orders[index].status === "completed") && body.paymentStatus !== "paid") {
+      return res.status(409).json({
+        success: false,
+        message: "لا يمكن إلغاء حالة الدفع لطلب تم تسليمه."
+      });
+    }
+
+    orders[index].paymentStatus = body.paymentStatus;
 
     orders[index].updatedAt =
       new Date().toISOString();
