@@ -1,5 +1,13 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
 const { spawn } = require("node:child_process");
+
+const html = fs.readFileSync("public/index.html", "utf8");
+const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+assert.ok(scripts.length > 0, "dashboard must contain a JavaScript bundle");
+for (const script of scripts) new vm.Script(script[1]);
+console.log("Dashboard JavaScript syntax passed.");
 
 const port = 18347;
 const base = `http://127.0.0.1:${port}`;
