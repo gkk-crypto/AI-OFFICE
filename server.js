@@ -336,10 +336,99 @@ app.post("/api/public/orders", (req, res) => {
 });
 
 // =====================================================
+// ADMIN AUTHENTICATION
+// =====================================================
+
+const crypto = require("crypto");
+const adminSessions = new Map();
+const loginAttempts = new Map();
+const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+
+function readAdminSession(req) {
+  const cookie = String(req.headers.cookie || "");
+  const match = cookie.match(/(?:^|;\\s*)ai_office_admin=([^;]+)/);
+  if (!match) return null;
+  const session = adminSessions.get(match[1]);
+  if (!session || session.expiresAt <= Date.now()) {
+    adminSessions.delete(match[1]);
+    return null;
+  }
+  session.expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
+  return session;
+}
+
+function requireAdminApi(req, res, next) {
+  const openPaths = ["/health", "/ai/status", "/admin/login", "/admin/session"];
+  if (openPaths.includes(req.path) || req.path.startsWith("/public/")) return next();
+  if (!readAdminSession(req)) {
+    return res.status(401).json({ success: false, code: "ADMIN_AUTH_REQUIRED", message: "يرجى تسجيل دخول المدير أولاً." });
+  }
+  next();
+}
+
+app.post("/api/admin/login", (req, res) => {
+  const configuredPassword = String(process.env.ADMIN_PASSWORD || "");
+  const sessionSecret = String(process.env.ADMIN_SESSION_SECRET || "");
+  if (!configuredPassword || sessionSecret.length < 32) {
+    return res.status(503).json({ success: false, message: "إعدادات دخول المدير غير مكتملة على الخادم." });
+  }
+
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const attempt = loginAttempts.get(ip) || { count: 0, resetAt: now + 15 * 60 * 1000 };
+  if (attempt.resetAt <= now) {
+    attempt.count = 0;
+    attempt.resetAt = now + 15 * 60 * 1000;
+  }
+  if (attempt.count >= 8) {
+    return res.status(429).json({ success: false, message: "تم تجاوز عدد محاولات الدخول. حاول بعد 15 دقيقة." });
+  }
+
+  const supplied = String((req.body || {}).password || "");
+  const expectedBuffer = Buffer.from(configuredPassword);
+  const suppliedBuffer = Buffer.from(supplied);
+  const matches = expectedBuffer.length === suppliedBuffer.length &&
+    crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
+
+  if (!matches) {
+    attempt.count += 1;
+    loginAttempts.set(ip, attempt);
+    return res.status(401).json({ success: false, message: "كلمة المرور غير صحيحة." });
+  }
+
+  loginAttempts.delete(ip);
+  const token = crypto.randomBytes(32).toString("hex");
+  adminSessions.set(token, { createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS });
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader("Set-Cookie", "ai_office_admin=" + token + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800" + secure);
+  return res.json({ success: true, message: "تم تسجيل الدخول بنجاح." });
+});
+
+app.get("/api/admin/session", (req, res) => {
+  res.json({ success: Boolean(readAdminSession(req)) });
+});
+
+app.use("/api", requireAdminApi);
+
+app.post("/api/admin/logout", (req, res) => {
+  const cookie = String(req.headers.cookie || "");
+  const match = cookie.match(/(?:^|;\\s*)ai_office_admin=([^;]+)/);
+  if (match) adminSessions.delete(match[1]);
+  res.setHeader("Set-Cookie", "ai_office_admin=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
+  res.json({ success: true });
+});
+
+// =====================================================
 // STATIC WEBSITE
 // =====================================================
 
-app.use(express.static(publicDir));
+app.get("/", (req, res) => res.sendFile(path.join(publicDir, "index.html")));
+app.get("/admin-login.html", (req, res) => res.sendFile(path.join(publicDir, "admin-login.html")));
+app.get("/admin.html", (req, res) => {
+  if (!readAdminSession(req)) return res.redirect("/admin-login.html");
+  return res.sendFile(path.join(publicDir, "admin.html"));
+});
+app.use(express.static(publicDir, { index: false }));
 
 // =====================================================
 // HEALTH CHECK
