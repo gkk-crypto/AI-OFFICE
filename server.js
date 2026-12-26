@@ -65,10 +65,6 @@ const customerMessageRateLimit = createRateLimiter({
   windowMs: 60 * 1000, max: 15,
   message: "أرسلت رسائل كثيرة خلال وقت قصير. انتظر قليلًا."
 });
-const adminAuthRateLimit = createRateLimiter({
-  windowMs: 15 * 60 * 1000, max: 12,
-  message: "محاولات تسجيل الدخول كثيرة. حاول بعد 15 دقيقة."
-});
 
 const MAX_NAME_LENGTH = 120;
 const MAX_EMAIL_LENGTH = 254;
@@ -553,25 +549,41 @@ ${result}
 }
 
 // =====================================================
+// =====================================================
 // ADMIN API AUTHENTICATION
 // =====================================================
-// The public customer order-creation endpoint remains unauthenticated.
-// All dashboard, order-reading, payment, quality, execution and delivery
-// operations require HTTPS Basic Authentication configured in Render.
+// The customer endpoints are explicitly public and protected by access tokens
+// or route-specific throttles. All management APIs require administrator auth.
 function safeCredentialEqual(provided, expected) {
   const left = crypto.createHash("sha256").update(String(provided)).digest();
   const right = crypto.createHash("sha256").update(String(expected)).digest();
   return crypto.timingSafeEqual(left, right);
 }
 
+const adminFailedAttempts = new Map();
 app.use("/api", (req, res, next) => {
-  // Public read-only health endpoints must match the dashboard's fetch bridge.
-  if (
+  const isPublic =
     (req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
     (req.method === "POST" && req.path === "/orders") ||
-    (req.method === "GET" && /^\/portal\/orders\/[^/]+$/.test(req.path)) ||
-    ((req.method === "GET" || req.method === "POST") && /^\/portal\/orders\/[^/]+\/messages$/.test(req.path))
-  ) return next();
+    (req.method === "GET" && /^\\/portal\\/orders\\/[^/]+$/.test(req.path)) ||
+    ((req.method === "GET" || req.method === "POST") && /^\\/portal\\/orders\\/[^/]+\\/messages$/.test(req.path));
+  if (isPublic) return next();
+
+  const origin = req.get("origin");
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && origin) {
+    const expectedOrigin = `${req.protocol}://${req.get("host")}`;
+    if (origin !== expectedOrigin) {
+      return res.status(403).json({ success: false, message: "تم رفض الطلب لمصدر غير موثوق." });
+    }
+  }
+
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const failure = adminFailedAttempts.get(ip);
+  if (failure?.blockedUntil && failure.blockedUntil > now) {
+    res.set("Retry-After", String(Math.ceil((failure.blockedUntil - now) / 1000)));
+    return res.status(429).json({ success: false, message: "محاولات تسجيل الدخول كثيرة. حاول بعد انتهاء فترة الحماية." });
+  }
 
   const username = process.env.ADMIN_USERNAME;
   const password = process.env.ADMIN_PASSWORD;
@@ -583,7 +595,7 @@ app.use("/api", (req, res, next) => {
   }
 
   const authorization = String(req.headers.authorization || "");
-  const match = authorization.match(/^Basic\s+(.+)$/i);
+  const match = authorization.match(/^Basic\\s+(.+)$/i);
   if (!match) {
     res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
     return res.status(401).json({ success: false, message: "يلزم تسجيل دخول المدير" });
@@ -600,14 +612,19 @@ app.use("/api", (req, res, next) => {
   const providedUser = separator >= 0 ? decoded.slice(0, separator) : "";
   const providedPassword = separator >= 0 ? decoded.slice(separator + 1) : "";
   if (!safeCredentialEqual(providedUser, username) || !safeCredentialEqual(providedPassword, password)) {
+    const attempts = (failure?.attempts || 0) + 1;
+    adminFailedAttempts.set(ip, {
+      attempts,
+      blockedUntil: attempts >= 8 ? now + 15 * 60 * 1000 : 0
+    });
     res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
     return res.status(401).json({ success: false, message: "بيانات الدخول غير صحيحة" });
   }
 
+  adminFailedAttempts.delete(ip);
   return next();
-}
+});
 
-// =====================================================
 // DASHBOARD
 // =====================================================
 
