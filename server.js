@@ -81,7 +81,7 @@ function saveOrders(orders) {
 function getAIConfig() {
   const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
   const model = String(
-    process.env.OPENAI_MODEL || "gpt-3.5-turbo"
+    process.env.OPENAI_MODEL || "gpt-6-luna"
   ).trim();
 
   return {
