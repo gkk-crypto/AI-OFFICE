@@ -29,7 +29,9 @@ app.use(express.urlencoded({ extended: true, limit: "10mb" }));
 // =====================================================
 
 const publicDir = path.join(__dirname, "public");
-const dataDir = path.join(__dirname, "data");
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(__dirname, "data");
 const ordersFile = path.join(dataDir, "orders.json");
 const uploadDir = path.join(dataDir, "uploads");
 
