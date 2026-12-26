@@ -80,6 +80,11 @@ const AI_REQUEST_TIMEOUT_MS = 60000;
 
 app.use(express.json({ limit: "1mb", strict: true }));
 app.use(express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 100 }));
+// API responses contain customer and business data; never allow browser or intermediary caching.
+app.use("/api", (req, res, next) => {
+  res.set({ "Cache-Control": "no-store, no-cache, must-revalidate, private", "Pragma": "no-cache", "Expires": "0" });
+  next();
+});
 app.use("/api", apiRateLimit);
 
 // =====================================================
