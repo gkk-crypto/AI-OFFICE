@@ -17,11 +17,11 @@ This branch is a repair candidate. It is not approved for production deployment 
 
 ## Production blockers that remain
 
-1. **Admin authentication is missing.** The order, dashboard, payment, and delivery APIs are not protected by an authenticated administrator session. Do not expose this app to real customer data until authentication and authorization are implemented.
+1. **Admin authentication is implemented in the repair branch but not configured in production.** Dashboard, order-reading, payment, quality, execution, and delivery APIs require HTTP Basic Authentication over HTTPS. Configure strong `ADMIN_USERNAME` and `ADMIN_PASSWORD` values in Render before deploying. The public customer order-creation endpoint remains open by design. Add rate limiting and an audited admin-user/session system before broader multi-user use.
 2. **Data durability is not configured.** Orders and uploaded files are stored on the local filesystem. The current Render service is Free; Render documents that Free web services have an ephemeral filesystem and cannot attach persistent disks. A paid persistent disk or a managed database/object-storage design is required before real use. If a persistent disk is selected, configure `DATA_DIR` to its mount path.
 3. **OpenAI production credentials/model are not verified by this branch's tests.** CI deliberately runs without an API key and verifies safe failure. The Render environment currently needs `OPENAI_MODEL=gpt-6-luna` rather than the previously observed retired `gpt-5-mini`; verify the account's API access and billing before enabling live generation.
 4. **Salla integration was not located in the reviewed repository files.** No Salla webhook, order synchronization, or payment callback is claimed to exist.
-5. **Human approval is a workflow gate, not identity proof.** Until admin authentication is added, the approval flag alone is not a secure authorization boundary.
+5. **Human approval remains an explicit workflow gate.** Delivery requires a passed independent quality review plus the authenticated admin API path; retain a manual approval action in the dashboard and test it end-to-end before real customer delivery.
 
 ## Deployment policy
 
