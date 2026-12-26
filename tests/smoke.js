@@ -135,11 +135,7 @@ async function json(path, options = {}) {
     const orderAfterMessageBody = await orderAfterMessage.json();
     assert.equal(orderAfterMessageBody.order.messages.length, 1, "saved customer messages must appear in order tracking");
     assert.equal(orderAfterMessageBody.order.messages[0].content, "أرغب في معرفة خطوات تنفيذ طلبي");
-    const customerReplyView = await fetch(base + "/api/portal/orders/" + cvOrder.body.order.id, {
-      headers: { "x-order-access-token": cvOrder.body.accessToken }, cache: "no-store"
-    });
-    const customerReplyBody = await customerReplyView.json();
-    assert.equal(customerReplyBody.order.messages.at(-1).role, "admin", "admin replies must be visible in customer tracking");
+
 
     const unauthorizedReply = await fetch(base + "/api/orders/" + cvOrder.body.order.id + "/messages", {
       method: "POST",
@@ -154,6 +150,12 @@ async function json(path, options = {}) {
     });
     assert.equal(adminReply.status, 201);
     assert.equal(adminReply.body.conversation.at(-1).role, "admin");
+
+    const customerReplyView = await fetch(base + "/api/portal/orders/" + cvOrder.body.order.id, {
+      headers: { "x-order-access-token": cvOrder.body.accessToken }, cache: "no-store"
+    });
+    const customerReplyBody = await customerReplyView.json();
+    assert.equal(customerReplyBody.order.messages.at(-1).role, "admin", "admin replies must be visible in customer tracking");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
