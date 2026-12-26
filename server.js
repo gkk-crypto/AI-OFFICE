@@ -582,7 +582,7 @@ app.use("/api", (req, res, next) => {
   const isPublic =
     (req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
     (req.method === "POST" && (req.path === "/orders" || req.path === "/demo/orders")) ||
-    (req.method === "POST" && /^\\/demo\\/orders\\/[^/]+\\/checkout$/.test(req.path)) ||
+    (req.method === "POST" && /^\/demo\/orders\/[^/]+\/checkout$/.test(req.path)) ||
     (req.method === "GET" && /^\/portal\/orders\/[^/]+$/.test(req.path)) ||
     ((req.method === "GET" || req.method === "POST") && /^\/portal\/orders\/[^/]+\/messages$/.test(req.path));
   if (isPublic) return next();
