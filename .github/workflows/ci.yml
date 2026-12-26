@@ -3,7 +3,7 @@ name: AI OFFICE CI
 on:
   push:
     branches:
-      - "fix/complete-ai-office-2026-12-26"
+      - "fix/**"
   pull_request:
     branches:
       - main
