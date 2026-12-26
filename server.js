@@ -533,7 +533,7 @@ app.use("/api", (req, res, next) => {
   }
 
   const authorization = String(req.headers.authorization || "");
-  const match = authorization.match(/^Basic\\s+(.+)$/i);
+  const match = authorization.match(/^Basic\s+(.+)$/i);
   if (!match) {
     res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
     return res.status(401).json({ success: false, message: "يلزم تسجيل دخول المدير" });
