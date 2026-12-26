@@ -37,6 +37,30 @@ async function json(path, options = {}) {
     const health = await json("/api/health");
     assert.equal(health.body.status, "online");
 
+    const catalog = await json("/api/public/services");
+    assert.equal(catalog.status, 200);
+    assert.ok(catalog.body.services.some(item => item.id === "resume"));
+
+    const publicOrder = await json("/api/public/orders", {
+      method: "POST",
+      body: JSON.stringify({
+        customerName: "Public Customer",
+        customerEmail: "customer@example.com",
+        serviceId: "resume",
+        description: "إنشاء سيرة ذاتية احترافية",
+        price: 1
+      })
+    });
+    assert.equal(publicOrder.status, 201);
+    assert.equal(publicOrder.body.order.price, 59, "public order price must come from server catalog");
+    assert.equal(publicOrder.body.order.paymentStatus, "unpaid");
+    assert.equal(publicOrder.body.order.status, "new");
+
+    const removePublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`, {
+      method: "DELETE"
+    });
+    assert.equal(removePublicOrder.status, 200);
+
     const created = await json("/api/orders", {
       method: "POST",
       body: JSON.stringify({
