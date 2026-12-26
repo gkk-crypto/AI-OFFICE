@@ -2,6 +2,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
+const os = require("node:os");
+const path = require("node:path");
 
 const html = fs.readFileSync("public/index.html", "utf8");
 const serverSource = fs.readFileSync("server.js", "utf8");
@@ -15,10 +17,11 @@ assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "dashboard must contain a
 new vm.Script(html.slice(scriptStart + "<script>".length, scriptEnd));
 console.log("Dashboard JavaScript syntax passed.");
 
+const testDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-office-smoke-"));
 const port = 18347;
 const base = `http://127.0.0.1:${port}`;
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: String(port), OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password" },
+  env: { ...process.env, PORT: String(port), DATA_DIR: testDataDir, OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password" },
   stdio: ["ignore", "pipe", "pipe"]
 });
 let logs = "";
@@ -66,6 +69,64 @@ async function json(path, options = {}) {
     assert.equal(created.status, 201);
     const id = created.body.order.id;
 
+    const unpaidDashboard = await json("/api/dashboard");
+    assert.equal(unpaidDashboard.body.revenue, 0, "unpaid order prices must not count as collected revenue");
+    assert.equal(unpaidDashboard.body.paidOrders, 0);
+
+    const cvCreated = await json("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({
+        customerName: "CV Test",
+        customerEmail: "cv-test@example.com",
+        service: "سيرة ذاتية (CV)",
+        price: 25,
+        description: "سيرة ذاتية تجريبية ببيانات افتراضية للاختبار فقط"
+      })
+    });
+    assert.equal(cvCreated.status, 201);
+    const cvId = cvCreated.body.order.id;
+    const cvUpdated = await json(`/api/orders/${cvId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        aiResult: "# أحمد نموذج\n## نبذة مهنية\nموظف إداري تجريبي\n## التعليم\nجامعة افتراضية"
+      })
+    });
+    assert.equal(cvUpdated.status, 200);
+
+    const docxResponse = await fetch(base + `/api/orders/${cvId}/cv.docx`, {
+      headers: { Authorization: "Basic " + Buffer.from("ci-admin:ci-password").toString("base64") }
+    });
+    assert.equal(docxResponse.status, 200, "CV export must return a Word document");
+    assert.match(docxResponse.headers.get("content-type") || "", /wordprocessingml/);
+    const docxBytes = Buffer.from(await docxResponse.arrayBuffer());
+    assert.equal(docxBytes.subarray(0, 2).toString(), "PK", "DOCX must be a valid ZIP-based Office file");
+
+    const printResponse = await fetch(base + `/api/orders/${cvId}/cv/print`, {
+      headers: { Authorization: "Basic " + Buffer.from("ci-admin:ci-password").toString("base64") }
+    });
+    assert.equal(printResponse.status, 200, "CV print view must be available");
+    const printHtml = await printResponse.text();
+    assert.match(printHtml, /نسخة تجريبية/, "synthetic CV print view must show a clear warning");
+    assert.match(printHtml, /جامعة افتراضية/);
+
+    const paid = await json(`/api/orders/${cvId}/payment`, {
+      method: "PATCH",
+      body: JSON.stringify({ paymentStatus: "paid" })
+    });
+    assert.equal(paid.status, 200);
+    const paidDashboard = await json("/api/dashboard");
+    assert.equal(paidDashboard.body.revenue, 25, "only paid order prices must count as revenue");
+    assert.equal(paidDashboard.body.paidOrders, 1);
+
+    const refunded = await json(`/api/orders/${cvId}/payment`, {
+      method: "PATCH",
+      body: JSON.stringify({ paymentStatus: "refunded" })
+    });
+    assert.equal(refunded.status, 200);
+    const refundedDashboard = await json("/api/dashboard");
+    assert.equal(refundedDashboard.body.revenue, 0, "refunded orders must not count as collected revenue");
+    assert.equal(refundedDashboard.body.paidOrders, 0);
+
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status: "delivered", humanApproval: true })
@@ -90,13 +151,16 @@ async function json(path, options = {}) {
     });
     assert.equal(aiExecute.status, 503, "AI execution must fail clearly when API key is absent");
 
+    const deletedCv = await json(`/api/orders/${cvId}`, { method: "DELETE" });
+    assert.equal(deletedCv.status, 200);
     const deleted = await json(`/api/orders/${id}`, { method: "DELETE" });
     assert.equal(deleted.status, 200);
-    console.log("Smoke tests passed: health, admin authentication, order CRUD, delivery guard, quality guard, AI configuration guard.");
+    console.log("Smoke tests passed: health, admin authentication, paid-only revenue, CV DOCX export, PDF print view, order CRUD, delivery guard, quality guard, AI configuration guard.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
   } finally {
     child.kill("SIGTERM");
+    fs.rmSync(testDataDir, { recursive: true, force: true });
   }
 })();
