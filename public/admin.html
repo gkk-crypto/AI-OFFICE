@@ -1360,10 +1360,10 @@ function renderOrder(order){
           ${(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية")) ? `
           <label style="display:flex;align-items:center;gap:7px;font-size:13px;">قالب السيرة
             <select id="cv-template-${escapeHtml(order.id)}" class="action-btn" aria-label="قالب السيرة الذاتية">
-              <option value="classic" selected>كلاسيكي (افتراضي)</option>
-              <option value="modern">عصري</option>
-              <option value="executive">تنفيذي</option>
-              <option value="minimal">بسيط</option>
+              <option value="classic" ${order.cvTemplate === "classic" || !order.cvTemplate ? "selected" : ""}>كلاسيكي (افتراضي)</option>
+              <option value="modern" ${order.cvTemplate === "modern" ? "selected" : ""}>عصري</option>
+              <option value="executive" ${order.cvTemplate === "executive" ? "selected" : ""}>تنفيذي</option>
+              <option value="minimal" ${order.cvTemplate === "minimal" ? "selected" : ""}>بسيط</option>
             </select>
           </label>
           <button class="action-btn" onclick="downloadCvWord('${escapeHtml(order.id)}')">📄 تنزيل Word</button>
