@@ -1424,7 +1424,7 @@ function renderOrder(order){
         }
 
         ${
-          hasAIResult && /(سيرة ذاتية|\\bCV\\b)/i.test(order.service)
+          hasAIResult && /(سيرة ذاتية|\bCV\b)/i.test(order.service)
           ?
           `
           <button class="action-btn success-btn" onclick="downloadCvDocx('${escapeHtml(order.id)}')">📄 تحميل Word</button>
