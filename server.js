@@ -4,6 +4,7 @@ const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = require("docx");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -532,9 +533,12 @@ app.use("/api", (req, res, next) => {
 app.get("/api/dashboard", (req, res) => {
   const orders = getOrders();
 
+  // Revenue represents collected money only; pending, unpaid and refunded orders are excluded.
   const revenue = orders.reduce(
     (total, order) =>
-      total + Number(order.price || 0),
+      order.paymentStatus === "paid"
+        ? total + Number(order.price || 0)
+        : total,
     0
   );
 
@@ -669,6 +673,109 @@ app.get("/api/orders/:id", (req, res) => {
   });
 });
 
+
+// =====================================================
+// CV DOCUMENT EXPORTS
+// =====================================================
+
+function isSyntheticCV(order, result = order.aiResult || "") {
+  const text = `${order.description || ""} ${result || ""}`;
+  return /(افتراضي|افتراضية|تجريبي|تجريبية|غير حقيقي|غير حقيقية|للاختبار|جامعة افتراضية|شركة افتراضية)/i.test(text);
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function cvResultToParagraphs(result) {
+  return String(result || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+}
+
+function buildCvPrintHtml(order) {
+  const synthetic = isSyntheticCV(order);
+  const lines = cvResultToParagraphs(order.aiResult);
+  const body = lines.map(line => {
+    const heading = line.match(/^#{1,3}\\s+(.+)$/);
+    if (heading) return `<h2>${escapeHtml(heading[1].replace(/\\*\\*/g, ""))}</h2>`;
+    if (/^[-*]\\s+/.test(line)) return `<p class="bullet">• ${escapeHtml(line.replace(/^[-*]\\s+/, "").replace(/\\*\\*/g, ""))}</p>`;
+    return `<p>${escapeHtml(line.replace(/\\*\\*/g, ""))}</p>`;
+  }).join("\\n");
+  const warning = synthetic
+    ? '<div class="warning">نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.</div>'
+    : '<div class="notice">مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.</div>';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>السيرة الذاتية - ${escapeHtml(order.customerName)}</title>
+<style>
+@page{size:A4;margin:18mm}
+body{font-family:Tahoma,Arial,sans-serif;color:#172033;line-height:1.8;max-width:800px;margin:30px auto;padding:0 24px}
+h1{font-size:25px;text-align:center;margin:0 0 18px}h2{font-size:17px;margin:20px 0 6px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
+p{margin:5px 0;font-size:14px}.bullet{padding-right:12px}
+.warning,.notice{padding:10px 14px;margin:0 0 18px;border:1px solid #d97706;background:#fff7ed;color:#92400e;border-radius:8px;font-weight:bold}
+.notice{border-color:#94a3b8;background:#f8fafc;color:#334155}
+.toolbar{display:flex;justify-content:center;gap:10px;margin:20px 0}
+button{padding:10px 18px;border:0;border-radius:8px;background:#312e81;color:#fff;font-size:15px;cursor:pointer}
+@media print{body{margin:0;padding:0}.toolbar{display:none}}
+</style></head>
+<body><div class="toolbar"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
+<h1>السيرة الذاتية</h1>${warning}${body}
+</body></html>`;
+}
+
+async function buildCvDocx(order) {
+  const synthetic = isSyntheticCV(order);
+  const paragraphs = [
+    new Paragraph({
+      text: "السيرة الذاتية",
+      heading: HeadingLevel.TITLE,
+      alignment: AlignmentType.CENTER,
+      bidirectional: true,
+      spacing: { after: 300 }
+    })
+  ];
+  if (synthetic) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: "نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.", bold: true, color: "B45309" })],
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: 240 }
+    }));
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: "مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.", italics: true, color: "475569" })],
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: 240 }
+    }));
+  }
+  for (const line of cvResultToParagraphs(order.aiResult)) {
+    const heading = line.match(/^#{1,3}\\s+(.+)$/);
+    const isBullet = /^[-*]\\s+/.test(line);
+    const text = line.replace(/^#{1,3}\\s+/, "").replace(/^[-*]\\s+/, "").replace(/\\*\\*/g, "");
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text, bold: Boolean(heading) })],
+      heading: heading ? HeadingLevel.HEADING_2 : undefined,
+      bullet: isBullet ? { level: 0 } : undefined,
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: heading ? 120 : 80 }
+    }));
+  }
+  const document = new Document({
+    sections: [{
+      properties: {},
+      children: paragraphs
+    }]
+  });
+  return Packer.toBuffer(document);
+}
+
 // =====================================================
 // CREATE ORDER
 // =====================================================
@@ -740,6 +847,35 @@ app.post("/api/orders", (req, res) => {
   });
 });
 
+
+  // CV files are admin-only and generated from the reviewed AI result.
+  app.get("/api/orders/:id/cv.docx", async (req, res) => {
+    try {
+      const order = getOrders().find(item => String(item.id) === String(req.params.id));
+      if (!order) return res.status(404).json({ success: false, message: "الطلب غير موجود" });
+      if (selectEmployee(order.service, order.description) !== "CV AI" || !String(order.aiResult || "").trim()) {
+        return res.status(409).json({ success: false, message: "لا توجد نتيجة سيرة ذاتية جاهزة للتصدير" });
+      }
+      const buffer = await buildCvDocx(order);
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+      res.setHeader("Content-Disposition", `attachment; filename="ai-office-cv-${String(order.id).replace(/[^a-zA-Z0-9_-]/g, "")}.docx"`);
+      res.setHeader("Content-Length", buffer.length);
+      return res.send(buffer);
+    } catch (error) {
+      console.error("CV DOCX export failed:", error.message);
+      return res.status(500).json({ success: false, message: "تعذر إنشاء ملف Word للسيرة الذاتية" });
+    }
+  });
+
+  app.get("/api/orders/:id/cv/print", (req, res) => {
+    const order = getOrders().find(item => String(item.id) === String(req.params.id));
+    if (!order) return res.status(404).send("الطلب غير موجود");
+    if (selectEmployee(order.service, order.description) !== "CV AI" || !String(order.aiResult || "").trim()) {
+      return res.status(409).send("لا توجد نتيجة سيرة ذاتية جاهزة للطباعة");
+    }
+    res.type("html").send(buildCvPrintHtml(order));
+  });
+
 // =====================================================
 // EXECUTE ORDER WITH AI
 // =====================================================
@@ -803,6 +939,13 @@ app.post(
 
       const aiResult = await executeAIOrder(order);
       const qualityReview = await reviewAIResult(order, aiResult.result);
+      // Synthetic or sample CV details may be exported for internal testing, but must never pass delivery review.
+      if (aiResult.employee === "CV AI" && isSyntheticCV(order, aiResult.result)) {
+        qualityReview.passed = false;
+        qualityReview.score = Math.min(Number(qualityReview.score) || 0, 79);
+        qualityReview.feedback = "السيرة تحتوي على بيانات افتراضية أو تجريبية؛ لا يجوز اعتمادها أو تسليمها كسيرة حقيقية.";
+        qualityReview.issues = [...new Set([...(qualityReview.issues || []), "بيانات افتراضية أو تجريبية: يلزم استبدالها ببيانات صحيحة والتحقق منها قبل التسليم."])];
+      }
 
       // -----------------------------------------------
       // SAVE RESULT
