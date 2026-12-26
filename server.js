@@ -693,18 +693,18 @@ function escapeHtml(value) {
 }
 
 function cvResultToParagraphs(result) {
-  return String(result || "").split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+  return String(result || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 }
 
 function buildCvPrintHtml(order) {
   const synthetic = isSyntheticCV(order);
   const lines = cvResultToParagraphs(order.aiResult);
   const body = lines.map(line => {
-    const heading = line.match(/^#{1,3}\\s+(.+)$/);
-    if (heading) return `<h2>${escapeHtml(heading[1].replace(/\\*\\*/g, ""))}</h2>`;
-    if (/^[-*]\\s+/.test(line)) return `<p class="bullet">• ${escapeHtml(line.replace(/^[-*]\\s+/, "").replace(/\\*\\*/g, ""))}</p>`;
-    return `<p>${escapeHtml(line.replace(/\\*\\*/g, ""))}</p>`;
-  }).join("\\n");
+    const heading = line.match(/^#{1,3}\s+(.+)$/);
+    if (heading) return `<h2>${escapeHtml(heading[1].replace(/\*\*/g, ""))}</h2>`;
+    if (/^[-*]\s+/.test(line)) return `<p class="bullet">• ${escapeHtml(line.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))}</p>`;
+    return `<p>${escapeHtml(line.replace(/\*\*/g, ""))}</p>`;
+  }).join("\n");
   const warning = synthetic
     ? '<div class="warning">نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.</div>'
     : '<div class="notice">مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.</div>';
@@ -755,9 +755,9 @@ async function buildCvDocx(order) {
     }));
   }
   for (const line of cvResultToParagraphs(order.aiResult)) {
-    const heading = line.match(/^#{1,3}\\s+(.+)$/);
-    const isBullet = /^[-*]\\s+/.test(line);
-    const text = line.replace(/^#{1,3}\\s+/, "").replace(/^[-*]\\s+/, "").replace(/\\*\\*/g, "");
+    const heading = line.match(/^#{1,3}\s+(.+)$/);
+    const isBullet = /^[-*]\s+/.test(line);
+    const text = line.replace(/^#{1,3}\\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
     paragraphs.push(new Paragraph({
       children: [new TextRun({ text, bold: Boolean(heading) })],
       heading: heading ? HeadingLevel.HEADING_2 : undefined,
