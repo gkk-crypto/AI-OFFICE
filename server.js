@@ -886,6 +886,47 @@ async function buildCvDocx(order) {
 }
 
 
+// Admin-only CV document endpoints. The global /api middleware enforces the admin session.
+function findCvOrder(req) {
+  return getOrders().find(item => String(item.id) === String(req.params.id));
+}
+
+app.get("/api/orders/:id/cv.docx", async (req, res) => {
+  const order = findCvOrder(req);
+  if (!order) return res.status(404).json({ success: false, message: "الطلب غير موجود." });
+  if (!order.aiResult || !String(order.aiResult).trim()) {
+    return res.status(409).json({ success: false, message: "لا توجد سيرة ذاتية منشأة لهذا الطلب بعد." });
+  }
+  if (!(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية"))) {
+    return res.status(400).json({ success: false, message: "تصدير الملفات متاح لطلبات السير الذاتية فقط." });
+  }
+  try {
+    const buffer = await buildCvDocx(order);
+    const filename = `cv-${String(order.id).replace(/[^a-zA-Z0-9_-]/g, "")}.docx`;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.setHeader("Content-Length", buffer.length);
+    return res.send(buffer);
+  } catch (error) {
+    console.error("CV DOCX export failed:", error);
+    return res.status(500).json({ success: false, message: "تعذر إنشاء ملف Word." });
+  }
+});
+
+app.get("/api/orders/:id/cv/print", (req, res) => {
+  const order = findCvOrder(req);
+  if (!order) return res.status(404).json({ success: false, message: "الطلب غير موجود." });
+  if (!order.aiResult || !String(order.aiResult).trim()) {
+    return res.status(409).json({ success: false, message: "لا توجد سيرة ذاتية منشأة لهذا الطلب بعد." });
+  }
+  if (!(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية"))) {
+    return res.status(400).json({ success: false, message: "تصدير الملفات متاح لطلبات السير الذاتية فقط." });
+  }
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  return res.send(buildCvPrintHtml(order));
+});
+
 // =====================================================
 // CREATE ORDER
 // =====================================================
