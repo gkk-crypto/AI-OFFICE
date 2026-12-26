@@ -348,9 +348,18 @@ function readAdminSession(req) {
   const cookie = String(req.headers.cookie || "");
   const match = cookie.match(/(?:^|;\\s*)ai_office_admin=([^;]+)/);
   if (!match) return null;
-  const session = adminSessions.get(match[1]);
+  const token = match[1];
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const secret = String(process.env.ADMIN_SESSION_SECRET || "");
+  if (secret.length < 32) return null;
+  const expected = crypto.createHmac("sha256", secret).update(parts[0]).digest("hex");
+  const expectedBuffer = Buffer.from(expected);
+  const suppliedBuffer = Buffer.from(parts[1]);
+  if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) return null;
+  const session = adminSessions.get(token);
   if (!session || session.expiresAt <= Date.now()) {
-    adminSessions.delete(match[1]);
+    adminSessions.delete(token);
     return null;
   }
   session.expiresAt = Date.now() + ADMIN_SESSION_TTL_MS;
@@ -397,7 +406,9 @@ app.post("/api/admin/login", (req, res) => {
   }
 
   loginAttempts.delete(ip);
-  const token = crypto.randomBytes(32).toString("hex");
+  const nonce = crypto.randomBytes(32).toString("hex");
+  const signature = crypto.createHmac("sha256", sessionSecret).update(nonce).digest("hex");
+  const token = nonce + "." + signature;
   adminSessions.set(token, { createdAt: now, expiresAt: now + ADMIN_SESSION_TTL_MS });
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
   res.setHeader("Set-Cookie", "ai_office_admin=" + token + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=28800" + secure);
