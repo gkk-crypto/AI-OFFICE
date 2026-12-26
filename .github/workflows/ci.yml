@@ -2,19 +2,16 @@ name: AI OFFICE CI
 
 on:
   push:
-    branches:
-      - "fix/**"
+    branches: ["**"]
   pull_request:
-    branches:
-      - main
 
 jobs:
-  test:
+  smoke:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Check out repository
         uses: actions/checkout@v4
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -22,5 +19,5 @@ jobs:
         run: npm install
       - name: Check server syntax
         run: node --check server.js
-      - name: Run API smoke tests
-        run: node tests/smoke.js
+      - name: Run smoke tests
+        run: npm test
