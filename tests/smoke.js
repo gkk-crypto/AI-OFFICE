@@ -5,7 +5,7 @@ const { spawn } = require("node:child_process");
 
 const html = fs.readFileSync("public/index.html", "utf8");
 const serverSource = fs.readFileSync("server.js", "utf8");
-assert.match(html, /value="سيرة ذاتية \\(CV\\)"/, "dashboard must offer the CV service");
+assert.ok(html.includes('value="سيرة ذاتية (CV)"'), "dashboard must offer the CV service");
 assert.match(html, /CV AI/, "dashboard must list the CV specialist");
 assert.match(serverSource, /"CV AI"/, "server must route CV requests to the CV specialist");
 assert.match(serverSource, /أنظمة ATS/, "CV specialist must include ATS guidance");
