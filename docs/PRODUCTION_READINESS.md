@@ -1,30 +1,33 @@
 # AI OFFICE — Production Readiness
 
-This branch is a repair candidate. It is not approved for production deployment yet.
+Current strategy: hybrid digital-services office for individual customers. AI prepares each deliverable; an administrator reviews and approves it before delivery.
 
-## Completed in this branch
+## Implemented in the repair branch
 
-- Restored the last known-good application baseline before the broken main-branch change.
-- Added the missing order reader and atomic JSON file replacement.
-- Moved OpenAI requests to the Responses API.
-- Set `gpt-6-luna` as the default model; the deployed environment must be checked separately.
-- Added role-specific instructions for the existing AI employee categories.
-- Added an independent automated quality-review step after generation.
-- Blocked direct completion/delivery status changes unless the order is in review, the automated quality check passes, and an explicit human approval flag is supplied.
-- Prevented manual quality-score changes.
-- Added CI syntax and API smoke tests.
-- Added configurable `DATA_DIR` for a future persistent storage mount.
+- Arabic customer storefront at `/` with a server-provided service catalog.
+- Individual service request intake at `POST /api/public/orders`.
+- Server-controlled prices; browser-supplied price values are ignored.
+- Customer requests are created as unpaid and are not executed automatically.
+- Administrator login page at `/admin-login.html`.
+- HttpOnly, SameSite=Lax administrator session cookie, signed with `ADMIN_SESSION_SECRET`.
+- Login attempt throttling and protected order-management APIs.
+- Existing dashboard retained at `/admin.html`, behind the login route.
+- AI execution requires confirmed payment.
+- Delivery requires confirmed payment, passed AI quality review, and explicit administrator approval.
+- Revenue metric counts paid orders only.
+- CI smoke tests cover storefront intake, server-side pricing, authentication, order CRUD, payment gating, quality guard, and safe AI-not-configured failure.
 
-## Production blockers that remain
+## Production blockers
 
-1. **Admin authentication is missing.** The order, dashboard, payment, and delivery APIs are not protected by an authenticated administrator session. Do not expose this app to real customer data until authentication and authorization are implemented.
-2. **Data durability is not configured.** Orders and uploaded files are stored on the local filesystem. The current Render service is Free; Render documents that Free web services have an ephemeral filesystem and cannot attach persistent disks. A paid persistent disk or a managed database/object-storage design is required before real use. If a persistent disk is selected, configure `DATA_DIR` to its mount path.
-3. **OpenAI production credentials/model are not verified by this branch's tests.** CI deliberately runs without an API key and verifies safe failure. The Render environment currently needs `OPENAI_MODEL=gpt-6-luna` rather than the previously observed retired `gpt-5-mini`; verify the account's API access and billing before enabling live generation.
-4. **Salla integration was not located in the reviewed repository files.** No Salla webhook, order synchronization, or payment callback is claimed to exist.
-5. **Human approval is a workflow gate, not identity proof.** Until admin authentication is added, the approval flag alone is not a secure authorization boundary.
+1. **Payment collection is not integrated.** The current storefront records unpaid requests only. There is no verified card/Mada/Apple Pay checkout, payment webhook, or automatic reconciliation. Do not mark orders paid except after independently confirming funds were received.
+2. **Durable storage is not configured.** Orders and uploaded files use local filesystem JSON storage. The current Render Free service has ephemeral storage; configure a durable database/object store or an appropriate persistent disk before accepting real customer records or files.
+3. **OpenAI credentials and model access are not verified.** Set a valid `OPENAI_API_KEY` and an `OPENAI_MODEL` identifier available to the API account. CI intentionally tests without an API key and expects a safe failure.
+4. **Administrator secrets must be configured in Render.** Set a unique strong `ADMIN_PASSWORD` and a random `ADMIN_SESSION_SECRET` of at least 32 characters. Never commit either value to Git.
+5. **Service scope and prices are provisional.** Confirm final scope, delivery times, revision limits, refund terms, and prices before advertising.
+6. **Privacy and legal pages are not complete.** Add privacy policy, terms of service, refund/cancellation policy, and customer-data retention rules before launch.
 
 ## Deployment policy
 
-- Do not merge this branch into `main` or deploy it to the production Render service until the blockers above are addressed.
-- Do not change production environment variables or enable auto-deploy as part of this repair branch.
-- CI tests cover server syntax, health, order creation/deletion, AI-not-configured behavior, and delivery/quality bypass guards. They do not prove live OpenAI connectivity, Salla integration, durable storage, or production security.
+- This branch is a repair and development candidate, not approved for production.
+- Do not merge into `main` or deploy until every blocker above is resolved and verified.
+- Do not change the existing production Render service or its environment variables during this development phase.
