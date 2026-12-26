@@ -60,7 +60,9 @@ cp .env.example .env
 ثم قم بتحرير ملف `.env` وأضف مفتاح API الخاص بك:
 ```
 OPENAI_API_KEY=sk-...
-OPENAI_MODEL=ضع_معرف_نموذج_متاح_في_حسابك
+OPENAI_MODEL=your_available_api_model_id
+ADMIN_PASSWORD=your_long_unique_password
+ADMIN_SESSION_SECRET=at_least_32_random_characters
 PORT=10000
 ```
 
