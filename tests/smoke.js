@@ -150,6 +150,16 @@ async function json(path, options = {}) {
     const cvDetails = await json("/api/orders/" + cvOrder.body.order.id);
     assert.equal(cvDetails.body.order.assignedEmployee, "CV AI", "CV requests must route to CV AI");
 
+    for (const cvService of ["السيرة الذاتية", "سيره ذاتيه", "Resume", "Curriculum Vitae"]) {
+      const aliasOrder = await json("/api/orders", {
+        method: "POST",
+        body: JSON.stringify({ customerName: "CV Alias Test", customerEmail: "cv-alias@example.com", service: cvService, description: "طلب اختبار توجيه" })
+      });
+      assert.equal(aliasOrder.status, 201);
+      const aliasDetails = await json("/api/orders/" + aliasOrder.body.order.id);
+      assert.equal(aliasDetails.body.order.assignedEmployee, "CV AI", "CV service aliases must route to CV AI: " + cvService);
+    }
+
     const letterOrder = await json("/api/orders", {
       method: "POST",
       body: JSON.stringify({ customerName: "Letter Routing Test", customerEmail: "letter-routing@example.com", service: "خطاب رسمي", description: "يتضمن المستند كلمة CV" })
