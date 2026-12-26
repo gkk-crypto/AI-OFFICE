@@ -126,7 +126,9 @@ const upload = multer({
   },
   fileFilter: (req, file, callback) => {
     if (!allowedUploadTypes.has(String(file.mimetype || "").toLowerCase())) {
-      return callback(new Error("نوع الملف غير مسموح. الأنواع المقبولة PDF وWord وJPG وPNG."));
+      const error = new Error("نوع الملف غير مسموح. الأنواع المقبولة PDF وWord وJPG وPNG.");
+      error.status = 400;
+      return callback(error);
     }
     callback(null, true);
   }
@@ -345,7 +347,18 @@ function validateAIResult(value) {
 // STATIC WEBSITE
 // =====================================================
 
-app.use(express.static(publicDir));
+app.use(express.static(publicDir, {
+  etag: true,
+  lastModified: true,
+  maxAge: "1h",
+  setHeaders: (res, filePath) => {
+    if (path.extname(filePath).toLowerCase() === ".html") {
+      res.setHeader("Cache-Control", "no-cache");
+    } else {
+      res.setHeader("Cache-Control", "public, max-age=3600");
+    }
+  }
+}));
 
 // =====================================================
 // HEALTH CHECK
@@ -1559,7 +1572,7 @@ app.get("/{*splat}", (req, res) => {
 
 app.use(
   (error, req, res, next) => {
-    const status = Number(error.status || error.statusCode || 500);
+    const status = error instanceof multer.MulterError ? 400 : Number(error.status || error.statusCode || 500);
     if (status >= 500) console.error("Server error:", error.message);
     else if (status === 413) return res.status(413).json({ success: false, message: "حجم البيانات المرسلة أكبر من الحد المسموح." });
     else if (status === 400 && error instanceof multer.MulterError) {
