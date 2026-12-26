@@ -490,8 +490,8 @@ app.use("/api", (req, res, next) => {
   // Public read-only health endpoints must match the dashboard's fetch bridge.
   if ((req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
       (req.method === "POST" && req.path === "/orders") ||
-      (/^\\/portal\\/orders\\/[^/]+$/.test(req.path) && req.method === "GET") ||
-      (/^\\/portal\\/orders\\/[^/]+\\/messages$/.test(req.path) && (req.method === "GET" || req.method === "POST"))) return next();
+      (/^\/portal\/orders\/[^/]+$/.test(req.path) && req.method === "GET") ||
+      (/^\/portal\/orders\/[^/]+$/.test(req.path) && req.method === "GET") ||
 
   const username = process.env.ADMIN_USERNAME;
   const password = process.env.ADMIN_PASSWORD;
