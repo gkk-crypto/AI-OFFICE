@@ -31,10 +31,10 @@ app.use((req, res, next) => {
 // Small per-instance emergency throttles. A shared Redis/Key Value store is
 // required before horizontal scaling so limits apply across all instances.
 const rateLimitBuckets = new Map();
-function createRateLimiter({ windowMs, max, key = req => req.ip || req.socket.remoteAddress || "unknown", message }) {
+function createRateLimiter({ windowMs, max, key = req => req.ip || req.socket.remoteAddress || "unknown", message, namespace = "default" }) {
   return (req, res, next) => {
     const now = Date.now();
-    const bucketKey = key(req);
+    const bucketKey = `${namespace}:${key(req)}`;
     let bucket = rateLimitBuckets.get(bucketKey);
     if (!bucket || now - bucket.startedAt >= windowMs) {
       bucket = { startedAt: now, count: 0 };
@@ -54,15 +54,15 @@ function createRateLimiter({ windowMs, max, key = req => req.ip || req.socket.re
   };
 }
 const apiRateLimit = createRateLimiter({
-  windowMs: 60 * 1000, max: 120,
+  windowMs: 60 * 1000, max: 120, namespace: "api",
   message: "عدد الطلبات مرتفع. يرجى المحاولة بعد قليل."
 });
 const publicOrderRateLimit = createRateLimiter({
-  windowMs: 60 * 60 * 1000, max: 10,
+  windowMs: 60 * 60 * 1000, max: 10, namespace: "public-orders",
   message: "وصلت إلى الحد المؤقت لإنشاء الطلبات. حاول لاحقًا."
 });
 const customerMessageRateLimit = createRateLimiter({
-  windowMs: 60 * 1000, max: 15,
+  windowMs: 60 * 1000, max: 15, namespace: "customer-messages",
   message: "أرسلت رسائل كثيرة خلال وقت قصير. انتظر قليلًا."
 });
 
