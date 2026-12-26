@@ -1486,7 +1486,7 @@ async function changeStatus(id){
 
   const status =
     prompt(
-      "اكتب الحالة:\nnew = جديد\nprocessing = قيد التنفيذ\nreview = مراجعة\ncompleted = مكتمل\ndelivered = تم التسليم\ncancelled = ملغي"
+      "اكتب الحالة:\nnew = جديد\nprocessing = قيد التنفيذ\nreview = مراجعة\ncancelled = ملغي\n\nالتسليم يتم فقط من زر اعتماد وتسليم بعد اجتياز الجودة."
     );
 
   if(!status) return;
@@ -1495,8 +1495,6 @@ async function changeStatus(id){
     "new",
     "processing",
     "review",
-    "completed",
-    "delivered",
     "cancelled"
   ];
 
@@ -1709,7 +1707,8 @@ async function deliverOrder(id){
             "Content-Type":"application/json"
           },
           body:JSON.stringify({
-            status:"delivered"
+            status:"delivered",
+            humanApproval:true
           })
         }
       );
