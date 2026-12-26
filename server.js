@@ -1,12 +1,74 @@
 const express = require("express");
 const crypto = require("crypto");
-const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 
 const app = express();
 const PORT = process.env.PORT || 10000;
+
+// Render terminates HTTPS at its edge and forwards requests to this service.
+app.set("trust proxy", 1);
+app.disable("x-powered-by");
+
+// Security headers. Inline scripts/styles are currently used by the legacy UI,
+// so the CSP allows inline assets but blocks remote origins and framing.
+app.use((req, res, next) => {
+  res.set({
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Cross-Origin-Resource-Policy": "same-origin"
+  });
+  if (req.secure || req.get("x-forwarded-proto") === "https") {
+    res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
+  next();
+});
+
+// Small per-instance emergency throttles. A shared Redis/Key Value store is
+// required before horizontal scaling so limits apply across all instances.
+const rateLimitBuckets = new Map();
+function createRateLimiter({ windowMs, max, key = req => req.ip || req.socket.remoteAddress || "unknown", message }) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const bucketKey = key(req);
+    let bucket = rateLimitBuckets.get(bucketKey);
+    if (!bucket || now - bucket.startedAt >= windowMs) {
+      bucket = { startedAt: now, count: 0 };
+      rateLimitBuckets.set(bucketKey, bucket);
+    }
+    bucket.count += 1;
+    if (rateLimitBuckets.size > 5000) {
+      for (const [storedKey, stored] of rateLimitBuckets) {
+        if (now - stored.startedAt >= windowMs) rateLimitBuckets.delete(storedKey);
+      }
+    }
+    if (bucket.count > max) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil((windowMs - (now - bucket.startedAt)) / 1000))));
+      return res.status(429).json({ success: false, message });
+    }
+    next();
+  };
+}
+const apiRateLimit = createRateLimiter({
+  windowMs: 60 * 1000, max: 120,
+  message: "عدد الطلبات مرتفع. يرجى المحاولة بعد قليل."
+});
+const publicOrderRateLimit = createRateLimiter({
+  windowMs: 60 * 60 * 1000, max: 10,
+  message: "وصلت إلى الحد المؤقت لإنشاء الطلبات. حاول لاحقًا."
+});
+const customerMessageRateLimit = createRateLimiter({
+  windowMs: 60 * 1000, max: 15,
+  message: "أرسلت رسائل كثيرة خلال وقت قصير. انتظر قليلًا."
+});
+const adminAuthRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000, max: 12,
+  message: "محاولات تسجيل الدخول كثيرة. حاول بعد 15 دقيقة."
+});
 
 const MAX_NAME_LENGTH = 120;
 const MAX_EMAIL_LENGTH = 254;
@@ -20,10 +82,9 @@ const AI_REQUEST_TIMEOUT_MS = 60000;
 // AI OFFICE - SERVER
 // =====================================================
 
-app.use(cors());
-
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true, limit: "10mb" }));
+app.use(express.json({ limit: "1mb", strict: true }));
+app.use(express.urlencoded({ extended: false, limit: "32kb", parameterLimit: 100 }));
+app.use("/api", apiRateLimit);
 
 // =====================================================
 // DIRECTORIES
@@ -52,10 +113,26 @@ if (!fs.existsSync(ordersFile)) {
 // FILE UPLOAD
 // =====================================================
 
+const allowedUploadTypes = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "image/jpeg",
+  "image/png"
+]);
 const upload = multer({
   dest: uploadDir,
   limits: {
-    fileSize: 20 * 1024 * 1024
+    fileSize: 10 * 1024 * 1024,
+    files: 1,
+    fields: 10,
+    parts: 12
+  },
+  fileFilter: (req, file, callback) => {
+    if (!allowedUploadTypes.has(String(file.mimetype || "").toLowerCase())) {
+      return callback(new Error("نوع الملف غير مسموح. الأنواع المقبولة PDF وWord وJPG وPNG."));
+    }
+    callback(null, true);
   }
 });
 
@@ -280,14 +357,13 @@ app.use(express.static(publicDir));
 
 app.get("/api/health", (req, res) => {
   const ai = getAIConfig();
-
+  res.set("Cache-Control", "no-store");
   res.json({
     success: true,
     status: "online",
     service: "AI OFFICE",
     aiConfigured: ai.configured,
     aiReady: ai.ready,
-    model: ai.model,
     time: new Date().toISOString()
   });
 });
@@ -529,7 +605,7 @@ app.use("/api", (req, res, next) => {
   }
 
   return next();
-});
+}
 
 // =====================================================
 // DASHBOARD
@@ -679,7 +755,7 @@ app.get("/api/orders/:id", (req, res) => {
 // CREATE ORDER
 // =====================================================
 
-app.post("/api/orders", (req, res) => {
+app.post("/api/orders", publicOrderRateLimit, (req, res) => {
   const validation = validateOrderInput(req.body);
 
   if (!validation.valid) {
@@ -1361,7 +1437,7 @@ app.get("/api/portal/orders/:id", (req, res) => {
   });
 });
 
-app.post("/api/portal/orders/:id/messages", async (req, res) => {
+app.post("/api/portal/orders/:id/messages", customerMessageRateLimit, async (req, res) => {
   const access = findCustomerOrder(req, res);
   if (!access) return;
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
@@ -1467,15 +1543,17 @@ app.get("/{*splat}", (req, res) => {
 
 app.use(
   (error, req, res, next) => {
-    console.error(
-      "Server error:",
-      error
-    );
-
-    res.status(500).json({
+    const status = Number(error.status || error.statusCode || 500);
+    if (status >= 500) console.error("Server error:", error.message);
+    else if (status === 413) return res.status(413).json({ success: false, message: "حجم البيانات المرسلة أكبر من الحد المسموح." });
+    else if (status === 400 && error instanceof multer.MulterError) {
+      return res.status(400).json({ success: false, message: "تعذر رفع الملف: تحقق من نوع الملف وحجمه." });
+    } else if (status === 400 && error.message && error.message.includes("نوع الملف")) {
+      return res.status(400).json({ success: false, message: error.message });
+    }
+    res.status(status >= 400 && status < 600 ? status : 500).json({
       success: false,
-      message:
-        "حدث خطأ داخلي في الخادم"
+      message: status >= 500 ? "حدث خطأ داخلي في الخادم" : "الطلب المرسل غير صالح"
     });
   }
 );
