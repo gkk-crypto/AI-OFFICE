@@ -1,6 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const os = require("node:os");
+const path = require("node:path");
 const { spawn } = require("node:child_process");
 
 const html = fs.readFileSync("public/index.html", "utf8");
@@ -24,8 +26,9 @@ console.log("Dashboard and customer portal JavaScript syntax passed.");
 
 const port = 18347;
 const base = `http://127.0.0.1:${port}`;
+const testDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-office-smoke-"));
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: String(port), OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password" },
+  env: { ...process.env, PORT: String(port), DATA_DIR: testDataDir, OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password" },
   stdio: ["ignore", "pipe", "pipe"]
 });
 let logs = "";
@@ -109,5 +112,6 @@ async function json(path, options = {}) {
     process.exitCode = 1;
   } finally {
     child.kill("SIGTERM");
+    fs.rmSync(testDataDir, { recursive: true, force: true });
   }
 })();
