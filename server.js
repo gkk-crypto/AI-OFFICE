@@ -757,7 +757,7 @@ async function buildCvDocx(order) {
   for (const line of cvResultToParagraphs(order.aiResult)) {
     const heading = line.match(/^#{1,3}\s+(.+)$/);
     const isBullet = /^[-*]\s+/.test(line);
-    const text = line.replace(/^#{1,3}\\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
+    const text = line.replace(/^#{1,3}\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
     paragraphs.push(new Paragraph({
       children: [new TextRun({ text, bold: Boolean(heading) })],
       heading: heading ? HeadingLevel.HEADING_2 : undefined,
