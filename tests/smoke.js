@@ -88,7 +88,7 @@ async function json(path, options = {}) {
     const cvUpdated = await json(`/api/orders/${cvId}`, {
       method: "PUT",
       body: JSON.stringify({
-        aiResult: "# أحمد نموذج\\n## نبذة مهنية\\nموظف إداري تجريبي\\n## التعليم\\nجامعة افتراضية"
+        aiResult: "# أحمد نموذج\n## نبذة مهنية\nموظف إداري تجريبي\n## التعليم\nجامعة افتراضية"
       })
     });
     assert.equal(cvUpdated.status, 200);
