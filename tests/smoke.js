@@ -68,6 +68,7 @@ async function json(path, options = {}) {
         customerName: "Public Customer",
         customerEmail: "customer@example.com",
         serviceId: "resume",
+        cvTemplate: "modern",
         description: "إنشاء سيرة ذاتية احترافية",
         price: 1
       })
@@ -75,6 +76,8 @@ async function json(path, options = {}) {
     assert.equal(publicOrder.status, 201);
     assert.equal(publicOrder.body.order.price, 59, "public order price must come from server catalog");
     assert.equal(publicOrder.body.order.paymentStatus, "unpaid");
+    const storedPublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`);
+    assert.equal(storedPublicOrder.body.order.cvTemplate, "modern", "selected CV template must be saved on the order");
     assert.equal(publicOrder.body.order.status, "new");
 
     const removePublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`, {
