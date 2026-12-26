@@ -30,7 +30,7 @@ const port = 18347;
 const base = `http://127.0.0.1:${port}`;
 const testDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ai-office-smoke-"));
 const child = spawn(process.execPath, ["server.js"], {
-  env: { ...process.env, PORT: String(port), DATA_DIR: testDataDir, OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password" },
+  env: { ...process.env, PORT: String(port), DATA_DIR: testDataDir, OPENAI_API_KEY: "", OPENAI_MODEL: "gpt-6-luna", ADMIN_USERNAME: "ci-admin", ADMIN_PASSWORD: "ci-password", ENABLE_DEMO_WORKFLOW: "true" },
   stdio: ["ignore", "pipe", "pipe"]
 });
 let logs = "";
@@ -95,6 +95,52 @@ async function json(path, options = {}) {
       body: JSON.stringify({ customerName: "X".repeat(1_100_000) })
     });
     assert.equal(oversized.status, 413, "oversized JSON payloads must be rejected");
+
+    // Full zero-charge demo: order -> simulated checkout -> mock work -> human approval -> customer confirmation.
+    const demoCreated = await fetch(base + "/api/demo/orders", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({})
+    });
+    const demoCreateBody = await demoCreated.json();
+    assert.equal(demoCreated.status, 201);
+    assert.equal(demoCreateBody.demo, true);
+    assert.equal(demoCreateBody.order.price, 0);
+    const demoId = demoCreateBody.order.id;
+    const demoToken = demoCreateBody.accessToken;
+
+    const demoCheckout = await fetch(base + "/api/demo/orders/" + demoId + "/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-order-access-token": demoToken },
+      body: JSON.stringify({})
+    });
+    const demoCheckoutBody = await demoCheckout.json();
+    assert.equal(demoCheckout.status, 200);
+    assert.equal(demoCheckoutBody.paymentMode, "simulation");
+    assert.equal(demoCheckoutBody.demoPaymentStatus, "test_paid");
+    assert.equal(demoCheckoutBody.paymentStatus, "unpaid");
+    assert.equal(demoCheckoutBody.amount, 0);
+    assert.equal(demoCheckoutBody.charged, false);
+
+    const demoExecution = await json("/api/orders/" + demoId + "/demo-execute", { method: "POST", body: JSON.stringify({}) });
+    assert.equal(demoExecution.status, 200);
+    assert.equal(demoExecution.body.order.status, "review");
+    assert.equal(demoExecution.body.order.executionMode, "simulation");
+    assert.equal(demoExecution.body.order.qualityReview.passed, true);
+
+    const demoDelivery = await json("/api/orders/" + demoId + "/status", {
+      method: "PATCH", body: JSON.stringify({ status: "delivered", humanApproval: true })
+    });
+    assert.equal(demoDelivery.status, 200);
+    assert.equal(demoDelivery.body.order.status, "delivered");
+
+    const demoCustomerView = await fetch(base + "/api/portal/orders/" + demoId, {
+      headers: { "x-order-access-token": demoToken }, cache: "no-store"
+    });
+    const demoCustomerBody = await demoCustomerView.json();
+    assert.equal(demoCustomerView.status, 200);
+    assert.equal(demoCustomerBody.order.status, "delivered");
+    assert.equal(demoCustomerBody.order.isDemo, true);
+    assert.equal(demoCustomerBody.order.demoPaymentStatus, "test_paid");
+    assert.match(demoCustomerBody.order.aiResult, /محاكاة تجريبية/);
 
     const cvOrder = await json("/api/orders", {
       method: "POST",
@@ -209,7 +255,7 @@ async function json(path, options = {}) {
 
     const deleted = await json(`/api/orders/${id}`, { method: "DELETE" });
     assert.equal(deleted.status, 200);
-    console.log("Smoke tests passed: health, admin authentication, public order creation, token-protected customer tracking, message validation, delivery guard, quality guard, AI configuration guard.");
+    console.log("Smoke tests passed: security, zero-charge demo checkout, simulated execution, human-approved delivery, customer delivery confirmation, and existing order protections.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
