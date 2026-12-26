@@ -87,6 +87,7 @@ async function json(path, options = {}) {
     assert.equal(healthResponse.headers.get("x-frame-options"), "DENY");
     assert.ok(healthResponse.headers.get("content-security-policy"));
     assert.equal(healthResponse.headers.get("access-control-allow-origin"), null, "cross-origin access must not be enabled by default");
+    assert.match(healthResponse.headers.get("cache-control") || "", /no-store/, "API responses must not be cached");
 
     const oversized = await fetch(base + "/api/orders", {
       method: "POST",
