@@ -1316,12 +1316,12 @@ function findCustomerOrder(req, res) {
   const orders = getOrders();
   const order = orders.find(item => String(item.id) === String(req.params.id));
   if (!order || !order.customerAccessTokenHash) {
-    res.status(404).json({ success: false, message: "الطلب غير موجود أو لا يدعم المتابعة الآمنة" });
+    res.status(404).json({ success: false, message: "رقم الطلب أو رمز المتابعة غير صحيح" });
     return null;
   }
   const suppliedToken = String(req.get("x-order-access-token") || "");
   if (!/^[a-f0-9]{64}$/i.test(suppliedToken)) {
-    res.status(401).json({ success: false, message: "رمز المتابعة غير صحيح" });
+    res.status(404).json({ success: false, message: "رقم الطلب أو رمز المتابعة غير صحيح" });
     return null;
   }
   const suppliedHash = crypto.createHash("sha256").update(suppliedToken).digest("hex");
@@ -1346,9 +1346,9 @@ app.get("/api/portal/orders/:id", (req, res) => {
       service: order.service,
       status: order.status,
       assignedEmployee: order.assignedEmployee || null,
-      aiResult: order.aiResult || "",
+      aiResult: ["delivered", "completed"].includes(order.status) ? (order.aiResult || "") : "",
       quality: order.quality || 0,
-      qualityReview: order.qualityReview ? {
+      qualityReview: ["delivered", "completed"].includes(order.status) && order.qualityReview ? {
         passed: order.qualityReview.passed === true,
         feedback: order.qualityReview.feedback || ""
       } : null,
