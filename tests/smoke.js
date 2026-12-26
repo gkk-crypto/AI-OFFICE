@@ -12,6 +12,8 @@ assert.ok(html.includes('value="سيرة ذاتية (CV)"'), "dashboard must off
 assert.match(html, /CV AI/, "dashboard must list the CV specialist");
 assert.match(serverSource, /"CV AI"/, "server must route CV requests to the CV specialist");
 assert.match(serverSource, /أنظمة ATS/, "CV specialist must include ATS guidance");
+assert.match(serverSource, /customerAccessTokenHash/, "customer follow-up must store only a token hash");
+assert.match(serverSource, /timingSafeEqual/, "customer follow-up tokens must use constant-time comparison");
 const scriptStart = html.indexOf("<script>");
 const scriptEnd = html.lastIndexOf("</script>");
 assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "dashboard must contain an inline JavaScript bundle");
@@ -79,6 +81,21 @@ async function json(path, options = {}) {
     });
     assert.equal(created.status, 201);
     const id = created.body.order.id;
+    assert.match(created.body.accessToken, /^[a-f0-9]{64}$/i, "new orders must return a one-time customer access token");
+    const customerWithoutToken = await fetch(base + "/api/portal/orders/" + id);
+    assert.equal(customerWithoutToken.status, 401, "customer order details must require the access token");
+    const customerWithToken = await fetch(base + "/api/portal/orders/" + id, {
+      headers: { "x-order-access-token": created.body.accessToken },
+      cache: "no-store"
+    });
+    assert.equal(customerWithToken.status, 200, "valid customer token must allow read-only order tracking");
+    assert.equal(customerWithToken.headers.get("cache-control"), "no-store");
+    const invalidCustomerMessage = await fetch(base + "/api/portal/orders/" + id + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-order-access-token": created.body.accessToken },
+      body: JSON.stringify({ message: "" })
+    });
+    assert.equal(invalidCustomerMessage.status, 400, "customer messages must reject empty content");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
@@ -106,7 +123,7 @@ async function json(path, options = {}) {
 
     const deleted = await json(`/api/orders/${id}`, { method: "DELETE" });
     assert.equal(deleted.status, 200);
-    console.log("Smoke tests passed: health, admin authentication, order CRUD, delivery guard, quality guard, AI configuration guard.");
+    console.log("Smoke tests passed: health, admin authentication, public order creation, token-protected customer tracking, message validation, delivery guard, quality guard, AI configuration guard.");
   } catch (error) {
     console.error(error);
     process.exitCode = 1;
