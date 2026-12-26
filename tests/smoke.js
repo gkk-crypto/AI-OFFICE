@@ -112,8 +112,10 @@ async function json(path, options = {}) {
     process.exitCode = 1;
   } finally {
     if (child.exitCode === null) {
-      child.kill("SIGTERM");
-      await new Promise(resolve => child.once("exit", resolve));
+      await new Promise(resolve => {
+        child.once("exit", resolve);
+        child.kill("SIGTERM");
+      });
     }
     fs.rmSync(testDataDir, { recursive: true, force: true });
   }
