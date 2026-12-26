@@ -268,6 +268,74 @@ function validateAIResult(value) {
 }
 
 // =====================================================
+// PUBLIC SERVICE CATALOG AND CUSTOMER ORDERS
+// Prices are controlled by the server; never trust browser-supplied prices.
+// =====================================================
+
+const PUBLIC_SERVICES = [
+  { id: "resume", name: "سيرة ذاتية احترافية", price: 59, description: "إعداد سيرة ذاتية عربية أو إنجليزية متوافقة مع أنظمة ATS." },
+  { id: "cover-letter", name: "خطاب تقديم وظيفي", price: 29, description: "خطاب تقديم مخصص للوظيفة والجهة المستهدفة." },
+  { id: "official-letter", name: "خطاب رسمي", price: 29, description: "صياغة خطاب رسمي واضح ومنظم." },
+  { id: "report", name: "إعداد تقرير", price: 69, description: "إعداد تقرير منظم بناءً على المعلومات التي يقدمها العميل." },
+  { id: "presentation", name: "عرض PowerPoint", price: 89, description: "إعداد عرض تقديمي احترافي ومختصر." },
+  { id: "marketing-content", name: "محتوى وإعلان تسويقي", price: 49, description: "كتابة محتوى إعلاني أو منشورات تسويقية." }
+];
+
+app.get("/api/public/services", (req, res) => {
+  res.set("Cache-Control", "public, max-age=300");
+  res.json({ success: true, services: PUBLIC_SERVICES });
+});
+
+app.post("/api/public/orders", (req, res) => {
+  const body = req.body || {};
+  const service = PUBLIC_SERVICES.find(item => item.id === String(body.serviceId || ""));
+  if (!service) {
+    return res.status(400).json({ success: false, message: "الخدمة المحددة غير متاحة" });
+  }
+
+  const validation = validateOrderInput({
+    customerName: body.customerName,
+    customerEmail: body.customerEmail,
+    service: service.name,
+    description: body.description,
+    price: service.price
+  });
+
+  if (!validation.valid) {
+    return res.status(400).json({ success: false, message: validation.message });
+  }
+
+  const orders = getOrders();
+  const now = new Date().toISOString();
+  const order = {
+    id: Date.now().toString() + Math.floor(Math.random() * 1000).toString().padStart(3, "0"),
+    customerName: validation.value.customerName,
+    customerEmail: validation.value.customerEmail,
+    service: service.name,
+    serviceId: service.id,
+    price: service.price,
+    description: validation.value.description,
+    status: "new",
+    paymentStatus: "unpaid",
+    quality: 0,
+    assignedEmployee: null,
+    aiResult: "",
+    source: "public_store",
+    createdAt: now,
+    updatedAt: now
+  };
+
+  orders.push(order);
+  saveOrders(orders);
+
+  return res.status(201).json({
+    success: true,
+    message: "تم استلام طلبك. ستتم مراجعته والتواصل معك لتأكيد الدفع قبل بدء التنفيذ.",
+    order: { id: order.id, service: order.service, price: order.price, status: order.status, paymentStatus: order.paymentStatus }
+  });
+});
+
+// =====================================================
 // STATIC WEBSITE
 // =====================================================
 
