@@ -95,7 +95,8 @@ async function json(path, options = {}) {
     });
     assert.equal(customerWithToken.status, 200, "valid customer token must allow read-only order tracking");
     assert.equal(customerWithToken.headers.get("cache-control"), "no-store");
-    assert.equal(customerWithToken.body.order.assignedEmployee, "AI General Office", "new orders must be routed to a specialist immediately");
+    const customerOrderBody = await customerWithToken.json();
+    assert.equal(customerOrderBody.order.assignedEmployee, "AI General Office", "new orders must be routed to a specialist immediately");
     const invalidCustomerMessage = await fetch(base + "/api/portal/orders/" + id + "/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-order-access-token": created.body.accessToken },
