@@ -1238,6 +1238,8 @@ function renderOrder(order){
           📅 ${escapeHtml(formatDate(order.createdAt))}
         </div>
 
+        ${(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية")) ? `<div>🌐 لغة السيرة: ${({ ar: "العربية", en: "الإنجليزية", bilingual: "العربية والإنجليزية" })[order.cvLanguage] || "العربية"}</div>` : ""}
+
       </div>
 
 
