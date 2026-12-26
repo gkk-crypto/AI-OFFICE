@@ -4,11 +4,11 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/smoke.js"
+    "test": "node tests/smoke.js",
+    "check": "node --check server.js"
   },
   "dependencies": {
     "express": "^5.1.0",
-    "cors": "^2.8.5",
     "multer": "^2.0.2"
   }
 }
