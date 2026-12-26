@@ -85,11 +85,26 @@ async function json(path, options = {}) {
         customerName: "CI Test",
         customerEmail: "ci@example.com",
         service: "اختبار",
+        price: 25,
         description: "طلب اختبار آلي"
       })
     });
     assert.equal(created.status, 201);
     const id = created.body.order.id;
+
+    const executeBeforePayment = await json(`/api/orders/${id}/execute`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    assert.equal(executeBeforePayment.status, 409, "AI execution must require confirmed payment");
+
+    const confirmPayment = await json(`/api/orders/${id}/payment`, {
+      method: "PATCH",
+      body: JSON.stringify({ paymentStatus: "paid" })
+    });
+    assert.equal(confirmPayment.status, 200);
+    const paidDashboard = await json("/api/dashboard");
+    assert.equal(paidDashboard.body.revenue, 25, "revenue must count paid orders only");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
