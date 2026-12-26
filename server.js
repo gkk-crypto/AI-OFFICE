@@ -456,13 +456,21 @@ async function runAI(prompt) {
 // =====================================================
 
 function selectEmployee(service, description) {
-  const serviceText = String(service || "").normalize("NFKC").trim().toLowerCase();
-  const descriptionText = String(description || "").normalize("NFKC").trim().toLowerCase();
+  const normalizeRoutingText = value => String(value || "")
+    .normalize("NFKC")
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .trim()
+    .toLowerCase();
+  const serviceText = normalizeRoutingText(service);
+  const descriptionText = normalizeRoutingText(description);
   const text = `${serviceText} ${descriptionText}`;
-  const cvPattern = /(سيرة\s*ذاتية|السيرة\s*الذاتية|resume|\bcv\b)/i;
+  // Accept common Arabic spellings and English CV aliases. The selected service
+  // remains authoritative so unrelated words in the description cannot reroute it.
+  const cvPattern = /(سير(?:ة|ه)\\s*ذات(?:ية|يه)|resume|curriculum\\s+vitae|\\bcv\\b)/i;
 
   // The selected service is authoritative; use the description only as a fallback.
-  if (cvPattern.test(serviceText)) return "CV AI";
+  if (cvPattern.test(serviceText) || /سيرة|سيره/.test(serviceText)) return "CV AI";
   if (/(خطاب|مراسلات)/.test(serviceText)) return "Letters AI";
   if (/تقرير/.test(serviceText)) return "Reports AI";
   if (/تحليل\s*بيانات/.test(serviceText)) return "Data AI";
