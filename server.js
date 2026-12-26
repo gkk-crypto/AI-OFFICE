@@ -1302,6 +1302,14 @@ app.post(
 );
 
 // =====================================================
+// CUSTOMER PORTAL
+// =====================================================
+// Separate customer-facing experience; the existing admin dashboard remains at /.
+app.get("/portal", (req, res) => {
+  res.sendFile(path.join(publicDir, "portal.html"));
+});
+
+// =====================================================
 // FALLBACK
 // =====================================================
 
