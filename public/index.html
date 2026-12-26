@@ -606,6 +606,12 @@ footer{
       </div>
 
       <div class="employee">
+        <div class="employee-icon">📄</div>
+        <h3>CV AI</h3>
+        <p>إنشاء السير الذاتية وتحسينها ومراجعتها لتوافق أنظمة ATS.</p>
+      </div>
+
+      <div class="employee">
         <div class="employee-icon">📊</div>
         <h3>Reports AI</h3>
         <p>إعداد التقارير المهنية وتنظيم المعلومات والنتائج.</p>
@@ -767,6 +773,10 @@ footer{
               📝 خطاب رسمي
             </option>
 
+            <option value="سيرة ذاتية (CV)">
+              📄 إنشاء أو تحسين سيرة ذاتية (CV)
+            </option>
+
             <option value="خدمة إدارية">
               ⚙️ خدمة إدارية
             </option>
@@ -803,7 +813,7 @@ footer{
 
         <div class="field full">
           <label>وصف الطلب</label>
-
+          <small id="serviceHint" style="color:#64748b;line-height:1.7">اكتب تفاصيل الخدمة المطلوبة.</small>
           <textarea
             id="description"
             required
@@ -934,6 +944,20 @@ footer{
 <script>
 
 const $ = (id) => document.getElementById(id);
+
+const serviceField = $("service");
+if (serviceField) {
+  serviceField.addEventListener("change", () => {
+    const isCV = /سيرة ذاتية|\bcv\b/i.test(serviceField.value);
+    const hint = $("serviceHint");
+    const description = $("description");
+    if (hint) hint.textContent = isCV
+      ? "لإنشاء سيرة جديدة: اكتب بياناتك وخبراتك ودوراتك والوظيفة المستهدفة. لتحسين سيرة موجودة: الصق نصها واذكر الوظيفة المستهدفة. لا ترسل كلمات مرور أو بيانات حساسة."
+      : "اكتب تفاصيل الخدمة المطلوبة.";
+    if (description && isCV) description.placeholder = "الوظيفة المستهدفة، المؤهل، الخبرات، المهارات، الدورات، اللغات، ونص السيرة الحالية إن وجدت...";
+    else if (description) description.placeholder = "اكتب طلب العميل بالتفصيل...";
+  });
+}
 
 // Temporary admin sign-in bridge: credentials stay in this page's memory only.
 let aiOfficeAdminAuth = null;

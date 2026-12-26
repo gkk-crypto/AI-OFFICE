@@ -4,6 +4,11 @@ const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 
 const html = fs.readFileSync("public/index.html", "utf8");
+const serverSource = fs.readFileSync("server.js", "utf8");
+assert.ok(html.includes('value="سيرة ذاتية (CV)"'), "dashboard must offer the CV service");
+assert.match(html, /CV AI/, "dashboard must list the CV specialist");
+assert.match(serverSource, /"CV AI"/, "server must route CV requests to the CV specialist");
+assert.match(serverSource, /أنظمة ATS/, "CV specialist must include ATS guidance");
 const scriptStart = html.indexOf("<script>");
 const scriptEnd = html.lastIndexOf("</script>");
 assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "dashboard must contain an inline JavaScript bundle");
