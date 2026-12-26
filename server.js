@@ -366,20 +366,22 @@ async function runAI(prompt) {
 // =====================================================
 
 function selectEmployee(service, description) {
-  const serviceText = String(service || "").trim().toLowerCase();
-  const text = `${serviceText} ${String(description || "").toLowerCase()}`;
+  const serviceText = String(service || "").normalize("NFKC").trim().toLowerCase();
+  const descriptionText = String(description || "").normalize("NFKC").trim().toLowerCase();
+  const text = `${serviceText} ${descriptionText}`;
+  const cvPattern = /(سيرة\\s*ذاتية|السيرة\\s*الذاتية|resume|\\bcv\\b)/i;
 
-  // Respect the selected service first; CV requests always go to the specialist.
-  if (serviceText.includes("سيرة ذاتية") || serviceText.includes("السيرة الذاتية") || /\bcv\b/.test(serviceText)) return "CV AI";
-  if (/(سيرة ذاتية|السيرة الذاتية|resume|\bcv\b)/i.test(text)) return "CV AI";
-  if (serviceText.includes("خطاب") || serviceText.includes("مراسلات")) return "Letters AI";
-  if (serviceText.includes("تقرير")) return "Reports AI";
-  if (serviceText.includes("تحليل بيانات")) return "Data AI";
-  if (serviceText.includes("اجتماع")) return "Meetings AI";
-  if (serviceText.includes("مالية")) return "Finance AI";
-  if (serviceText.includes("مبيعات") || serviceText.includes("تسويق")) return "Sales AI";
-  if (serviceText.includes("إدارية") || serviceText.includes("ادارية")) return "Operations AI";
+  // The selected service is authoritative; use the description only as a fallback.
+  if (cvPattern.test(serviceText)) return "CV AI";
+  if (/(خطاب|مراسلات)/.test(serviceText)) return "Letters AI";
+  if (/تقرير/.test(serviceText)) return "Reports AI";
+  if (/تحليل\\s*بيانات/.test(serviceText)) return "Data AI";
+  if (/اجتماع/.test(serviceText)) return "Meetings AI";
+  if (/مالية/.test(serviceText)) return "Finance AI";
+  if (/(مبيعات|تسويق)/.test(serviceText)) return "Sales AI";
+  if (/(إدارية|ادارية)/.test(serviceText)) return "Operations AI";
 
+  if (cvPattern.test(descriptionText)) return "CV AI";
   if (/(خطاب|رسالة رسمية|مراسلة|تعميم|طلب إجازة|طلب اجازه)/.test(text)) return "Letters AI";
   if (/(تقرير|بحث|ملخص تنفيذي)/.test(text)) return "Reports AI";
   if (/(تحليل|بيانات|مؤشرات|إحصائيات|احصائيات)/.test(text)) return "Data AI";
@@ -1412,6 +1414,31 @@ app.post("/api/portal/orders/:id/messages", async (req, res) => {
     });
   }
 });;
+
+// =====================================================
+// ADMIN REPLIES TO CUSTOMER CONVERSATIONS
+// =====================================================
+app.post("/api/orders/:id/messages", (req, res) => {
+  const orders = getOrders();
+  const order = orders.find(item => String(item.id) === String(req.params.id));
+  if (!order) return res.status(404).json({ success: false, message: "الطلب غير موجود" });
+
+  const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
+  if (!message || message.length > 4000) {
+    return res.status(400).json({ success: false, message: "اكتب ردًا من 1 إلى 4000 حرف" });
+  }
+  if (!Array.isArray(order.conversation)) order.conversation = [];
+  if (order.conversation.length >= 40) {
+    return res.status(429).json({ success: false, message: "وصلت المحادثة إلى الحد الحالي." });
+  }
+
+  const adminMessage = { role: "admin", content: message, createdAt: new Date().toISOString() };
+  order.conversation.push(adminMessage);
+  order.updatedAt = adminMessage.createdAt;
+  saveOrders(orders);
+  res.set("Cache-Control", "no-store");
+  return res.status(201).json({ success: true, message: "تم إرسال الرد للعميل", conversation: order.conversation });
+});
 
 // =====================================================
 // CUSTOMER PORTAL
