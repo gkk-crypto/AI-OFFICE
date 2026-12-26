@@ -63,6 +63,14 @@ async function json(path, options = {}) {
     const unauthorized = await fetch(base + "/api/dashboard");
     assert.equal(unauthorized.status, 401, "admin APIs must reject unauthenticated requests");
 
+    const crossOriginAdmin = await fetch(base + "/api/dashboard", {
+      headers: {
+        Authorization: "Basic " + Buffer.from("ci-admin:ci-password").toString("base64"),
+        Origin: "https://untrusted.example"
+      }
+    });
+    assert.equal(crossOriginAdmin.status, 403, "cross-origin state-changing requests must be blocked");
+
     const portal = await fetch(base + "/portal");
     assert.equal(portal.status, 200, "customer portal route must be available");
     assert.match(await portal.text(), /مساحة إنجازك الرقمية/, "portal route must serve the customer-facing page");
