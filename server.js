@@ -1328,7 +1328,7 @@ function findCustomerOrder(req, res) {
   const expected = Buffer.from(String(order.customerAccessTokenHash), "hex");
   const actual = Buffer.from(suppliedHash, "hex");
   if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
-    res.status(401).json({ success: false, message: "رمز المتابعة غير صحيح" });
+    res.status(404).json({ success: false, message: "رقم الطلب أو رمز المتابعة غير صحيح" });
     return null;
   }
   return { order, orders };
