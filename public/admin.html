@@ -1358,6 +1358,14 @@ function renderOrder(order){
           </button>
 
           ${(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية")) ? `
+          <label style="display:flex;align-items:center;gap:7px;font-size:13px;">قالب السيرة
+            <select id="cv-template-${escapeHtml(order.id)}" class="action-btn" aria-label="قالب السيرة الذاتية">
+              <option value="classic" selected>كلاسيكي (افتراضي)</option>
+              <option value="modern">عصري</option>
+              <option value="executive">تنفيذي</option>
+              <option value="minimal">بسيط</option>
+            </select>
+          </label>
           <button class="action-btn" onclick="downloadCvWord('${escapeHtml(order.id)}')">📄 تنزيل Word</button>
           <button class="action-btn" onclick="printCv('${escapeHtml(order.id)}')">🖨️ طباعة / PDF</button>
           ` : ""}
@@ -1751,8 +1759,18 @@ async function deliverOrder(id){
    عرض نتيجة AI
 ===================================================== */
 
-function downloadCvWord(id){ window.location.assign(`/api/orders/${encodeURIComponent(id)}/cv.docx`); }
-function printCv(id){ window.open(`/api/orders/${encodeURIComponent(id)}/cv/print`, "_blank", "noopener"); }
+function getCvTemplate(id){
+  const selector = document.getElementById("cv-template-" + id);
+  return selector && ["classic","modern","executive","minimal"].includes(selector.value) ? selector.value : "classic";
+}
+function downloadCvWord(id){
+  const template = encodeURIComponent(getCvTemplate(id));
+  window.location.assign(`/api/orders/${encodeURIComponent(id)}/cv.docx?template=${template}`);
+}
+function printCv(id){
+  const template = encodeURIComponent(getCvTemplate(id));
+  window.open(`/api/orders/${encodeURIComponent(id)}/cv/print?template=${template}`, "_blank", "noopener");
+}
 
 async function showResult(id){
 
