@@ -4,6 +4,7 @@ const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 
 const html = fs.readFileSync("public/index.html", "utf8");
+const portalHtml = fs.readFileSync("public/portal.html", "utf8");
 const serverSource = fs.readFileSync("server.js", "utf8");
 assert.ok(html.includes('value="سيرة ذاتية (CV)"'), "dashboard must offer the CV service");
 assert.match(html, /CV AI/, "dashboard must list the CV specialist");
@@ -13,7 +14,13 @@ const scriptStart = html.indexOf("<script>");
 const scriptEnd = html.lastIndexOf("</script>");
 assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "dashboard must contain an inline JavaScript bundle");
 new vm.Script(html.slice(scriptStart + "<script>".length, scriptEnd));
-console.log("Dashboard JavaScript syntax passed.");
+const portalScriptStart = portalHtml.indexOf("<script>");
+const portalScriptEnd = portalHtml.lastIndexOf("</script>");
+assert.ok(portalScriptStart >= 0 && portalScriptEnd > portalScriptStart, "customer portal must contain its client script");
+new vm.Script(portalHtml.slice(portalScriptStart + "<script>".length, portalScriptEnd));
+assert.match(portalHtml, /id="customerRequest"/, "customer portal must expose a service request form");
+assert.match(portalHtml, /fetch\("\/api\/orders"/, "customer portal must submit through the existing order API");
+console.log("Dashboard and customer portal JavaScript syntax passed.");
 
 const port = 18347;
 const base = `http://127.0.0.1:${port}`;
@@ -50,6 +57,10 @@ async function json(path, options = {}) {
     await waitForServer();
     const unauthorized = await fetch(base + "/api/dashboard");
     assert.equal(unauthorized.status, 401, "admin APIs must reject unauthenticated requests");
+
+    const portal = await fetch(base + "/portal");
+    assert.equal(portal.status, 200, "customer portal route must be available");
+    assert.match(await portal.text(), /مساحة إنجازك الرقمية/, "portal route must serve the customer-facing page");
 
     const health = await json("/api/health");
     assert.equal(health.body.status, "online");
