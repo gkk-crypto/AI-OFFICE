@@ -95,12 +95,28 @@ async function json(path, options = {}) {
     });
     assert.equal(customerWithToken.status, 200, "valid customer token must allow read-only order tracking");
     assert.equal(customerWithToken.headers.get("cache-control"), "no-store");
+    assert.equal(customerWithToken.body.order.assignedEmployee, "AI General Office", "new orders must be routed to a specialist immediately");
     const invalidCustomerMessage = await fetch(base + "/api/portal/orders/" + id + "/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-order-access-token": created.body.accessToken },
       body: JSON.stringify({ message: "" })
     });
     assert.equal(invalidCustomerMessage.status, 400, "customer messages must reject empty content");
+    const queuedCustomerMessage = await fetch(base + "/api/portal/orders/" + id + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-order-access-token": created.body.accessToken },
+      body: JSON.stringify({ message: "أرغب في معرفة خطوات تنفيذ طلبي" })
+    });
+    assert.equal(queuedCustomerMessage.status, 202, "customer messages must be saved even when AI is not configured");
+    assert.equal(queuedCustomerMessage.body.success, true);
+    assert.equal(queuedCustomerMessage.body.queued, true);
+    const orderAfterMessage = await fetch(base + "/api/portal/orders/" + id, {
+      headers: { "x-order-access-token": created.body.accessToken },
+      cache: "no-store"
+    });
+    const orderAfterMessageBody = await orderAfterMessage.json();
+    assert.equal(orderAfterMessageBody.order.messages.length, 1, "saved customer messages must appear in order tracking");
+    assert.equal(orderAfterMessageBody.order.messages[0].content, "أرغب في معرفة خطوات تنفيذ طلبي");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
