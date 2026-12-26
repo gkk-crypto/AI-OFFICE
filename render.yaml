@@ -2,6 +2,14 @@ services:
   - type: web
     name: ai-office
     runtime: node
-    plan: free
+    plan: 0.5c-512mb
+    region: oregon
     buildCommand: npm install
     startCommand: npm start
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: ai-office-data
+      mountPath: /var/data
+      sizeGB: 1
