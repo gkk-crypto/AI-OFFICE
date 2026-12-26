@@ -346,7 +346,7 @@ const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
 function readAdminSession(req) {
   const cookie = String(req.headers.cookie || "");
-  const match = cookie.match(/(?:^|;\\s*)ai_office_admin=([^;]+)/);
+  const match = cookie.match(/(?:^|;\s*)ai_office_admin=([^;]+)/);
   if (!match) return null;
   const token = match[1];
   const parts = token.split(".");
@@ -423,7 +423,7 @@ app.use("/api", requireAdminApi);
 
 app.post("/api/admin/logout", (req, res) => {
   const cookie = String(req.headers.cookie || "");
-  const match = cookie.match(/(?:^|;\\s*)ai_office_admin=([^;]+)/);
+  const match = cookie.match(/(?:^|;\s*)ai_office_admin=([^;]+)/);
   if (match) adminSessions.delete(match[1]);
   res.setHeader("Set-Cookie", "ai_office_admin=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0");
   res.json({ success: true });
