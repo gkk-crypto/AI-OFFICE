@@ -549,7 +549,6 @@ ${result}
 }
 
 // =====================================================
-// =====================================================
 // ADMIN API AUTHENTICATION
 // =====================================================
 // The customer endpoints are explicitly public and protected by access tokens
@@ -565,8 +564,8 @@ app.use("/api", (req, res, next) => {
   const isPublic =
     (req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
     (req.method === "POST" && req.path === "/orders") ||
-    (req.method === "GET" && /^\\/portal\\/orders\\/[^/]+$/.test(req.path)) ||
-    ((req.method === "GET" || req.method === "POST") && /^\\/portal\\/orders\\/[^/]+\\/messages$/.test(req.path));
+    (req.method === "GET" && /^\/portal\/orders\/[^/]+$/.test(req.path)) ||
+    ((req.method === "GET" || req.method === "POST") && /^\/portal\/orders\/[^/]+\/messages$/.test(req.path));
   if (isPublic) return next();
 
   const origin = req.get("origin");
@@ -595,7 +594,7 @@ app.use("/api", (req, res, next) => {
   }
 
   const authorization = String(req.headers.authorization || "");
-  const match = authorization.match(/^Basic\\s+(.+)$/i);
+  const match = authorization.match(/^Basic\s+(.+)$/i);
   if (!match) {
     res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
     return res.status(401).json({ success: false, message: "يلزم تسجيل دخول المدير" });
