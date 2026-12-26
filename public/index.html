@@ -1313,6 +1313,19 @@ function renderOrder(order){
         <strong>${escapeHtml(employee)}</strong>
       </div>
 
+      <section style="margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#fbfcff">
+        <strong>💬 محادثة العميل (${Array.isArray(order.conversation) ? order.conversation.length : 0})</strong>
+        <div style="display:grid;gap:8px;margin:10px 0;max-height:240px;overflow:auto">
+          ${(Array.isArray(order.conversation) ? order.conversation : []).map(item => `
+            <div style="padding:9px 11px;border-radius:9px;background:${item.role === "customer" ? "#eef2ff" : "#f1f5f9"}">
+              <small><strong>${item.role === "customer" ? "العميل" : item.role === "admin" ? "فريق AI OFFICE" : "AI OFFICE"}</strong> — ${escapeHtml(formatDate(item.createdAt))}</small>
+              <div style="white-space:pre-wrap;margin-top:4px">${escapeHtml(item.content)}</div>
+            </div>
+          `).join("") || "<span style='color:#64748b'>لا توجد رسائل بعد.</span>"}
+        </div>
+        <textarea id="adminReply-${escapeHtml(order.id)}" maxlength="4000" placeholder="اكتب ردًا للعميل..." style="width:100%;min-height:75px;padding:10px;border:1px solid var(--border);border-radius:8px"></textarea>
+        <button class="action-btn" onclick="sendAdminReply('${escapeHtml(order.id)}')">إرسال الرد للعميل</button>
+      </section>
 
       ${
         hasAIResult
@@ -1453,6 +1466,29 @@ function renderOrder(order){
 
   `;
 
+}
+
+
+/* =====================================================
+   رد المدير على محادثة العميل
+===================================================== */
+async function sendAdminReply(id) {
+  const field = document.getElementById("adminReply-" + id);
+  const message = field ? field.value.trim() : "";
+  if (!message) { alert("اكتب الرد أولًا."); return; }
+  try {
+    const response = await fetch(`/api/orders/${encodeURIComponent(id)}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.message || "تعذر إرسال الرد");
+    await loadOrders();
+    alert("تم إرسال الرد إلى محادثة العميل.");
+  } catch (error) {
+    alert("تعذر إرسال الرد: " + error.message);
+  }
 }
 
 
