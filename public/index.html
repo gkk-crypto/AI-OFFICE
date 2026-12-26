@@ -1423,6 +1423,25 @@ function renderOrder(order){
           ""
         }
 
+        ${
+          hasAIResult && /(سيرة ذاتية|\\bCV\\b)/i.test(order.service)
+          ?
+          `
+          <button class="action-btn success-btn" onclick="downloadCvDocx('${escapeHtml(order.id)}')">📄 تحميل Word</button>
+          <button class="action-btn" onclick="openCvPrint('${escapeHtml(order.id)}')">🖨️ طباعة / حفظ PDF</button>
+          `
+          :
+          ""
+        }
+
+        ${
+          hasAIResult && /(افتراضي|افتراضية|تجريبي|تجريبية|غير حقيقي|للاختبار)/i.test(String(order.description || "") + " " + String(order.aiResult || ""))
+          ?
+          `<div class="message error" style="display:block">⚠️ هذه سيرة تجريبية ببيانات افتراضية؛ لن يسمح النظام بتسليمها كبيانات حقيقية.</div>`
+          :
+          ""
+        }
+
 
         ${
           order.status === "review"
@@ -1804,6 +1823,48 @@ async function deliverOrder(id){
 }
 
 
+/* =====================================================
+   تصدير السيرة الذاتية
+===================================================== */
+
+async function downloadCvDocx(id){
+  try{
+    const response = await fetch("/api/orders/" + encodeURIComponent(id) + "/cv.docx");
+    if(!response.ok){
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || "تعذر إنشاء ملف Word");
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "AI-OFFICE-CV-" + id + ".docx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }catch(error){
+    alert("❌ " + error.message);
+  }
+}
+
+async function openCvPrint(id){
+  const printWindow = window.open("about:blank", "_blank");
+  if(!printWindow){
+    alert("يرجى السماح بالنوافذ المنبثقة حتى تتمكن من طباعة السيرة الذاتية وحفظها PDF.");
+    return;
+  }
+  try{
+    const response = await fetch("/api/orders/" + encodeURIComponent(id) + "/cv/print");
+    if(!response.ok) throw new Error("تعذر تجهيز نسخة الطباعة");
+    const html = await response.text();
+    const blob = new Blob([html], {type:"text/html;charset=utf-8"});
+    printWindow.location.href = URL.createObjectURL(blob);
+  }catch(error){
+    printWindow.close();
+    alert("❌ " + error.message);
+  }
+}
 /* =====================================================
    عرض نتيجة AI
 ===================================================== */
