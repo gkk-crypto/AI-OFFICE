@@ -77,6 +77,25 @@
 </form>
 </div>
 </section>
+<section class="section" id="tracking">
+<h2 class="section-title">متابعة طلبك ومحادثة فريق AI OFFICE</h2>
+<p class="section-sub">استخدم رقم الطلب ورمز المتابعة الخاصين بك. لا تشارك رمز المتابعة مع أي شخص.</p>
+<div class="form-card" style="max-width:760px;margin:auto">
+<div class="form-grid">
+<div class="field"><label for="trackOrderId">رقم الطلب</label><input id="trackOrderId" inputmode="numeric" autocomplete="off" placeholder="رقم الطلب"></div>
+<div class="field"><label for="trackToken">رمز المتابعة السري</label><input id="trackToken" type="password" autocomplete="off" placeholder="الصق رمز المتابعة"></div>
+</div>
+<button class="submit" id="loadTracking" type="button">عرض حالة الطلب</button>
+<div class="message" id="trackingMessage" role="status" aria-live="polite"></div>
+<div id="trackingPanel" hidden style="margin-top:18px">
+<div class="card"><strong id="trackingSummary">حالة الطلب</strong><p id="trackingEmployee" style="color:var(--muted)"></p><div id="trackingResult" style="white-space:pre-wrap;margin-top:12px"></div></div>
+<div class="card" style="margin-top:14px"><h3>المحادثة</h3><div id="conversationMessages" aria-live="polite" style="display:grid;gap:10px;max-height:360px;overflow:auto"></div>
+<label for="customerMessage" style="display:block;margin-top:14px">رسالتك</label><textarea id="customerMessage" maxlength="4000" placeholder="اكتب سؤالك أو التعديل المطلوب..."></textarea>
+<button class="submit" id="sendCustomerMessage" type="button">إرسال الرسالة</button></div>
+</div>
+<p class="hint" style="margin-top:12px">رمز المتابعة يظهر مرة واحدة بعد إنشاء الطلب. احتفظ به في مكان آمن؛ لا يمكن استعادته من رقم الطلب وحده.</p>
+</div>
+</section>
 </main>
 <footer class="footer"><div class="footer-inner"><span>© <span id="year"></span> AI OFFICE</span><span>خدمات رقمية منظمة — ذكاء اصطناعي مع مراجعة للجودة</span><a href="/">لوحة الإدارة</a></div></footer>
 </div>
@@ -85,6 +104,45 @@
 const form=document.getElementById("customerRequest");
 const submitButton=document.getElementById("submitRequest");
 const message=document.getElementById("formMessage");
+const trackId=document.getElementById("trackOrderId");
+const trackToken=document.getElementById("trackToken");
+const trackingMessage=document.getElementById("trackingMessage");
+const trackingPanel=document.getElementById("trackingPanel");
+const conversationMessages=document.getElementById("conversationMessages");
+let activeOrder=null;
+function showTrackingMessage(text,type){trackingMessage.textContent=text;trackingMessage.className="message show "+type;}
+function renderConversation(messages){
+ conversationMessages.replaceChildren();
+ for(const item of messages||[]){
+  const bubble=document.createElement("div");
+  bubble.className="bubble "+(item.role==="customer"?"user":"assistant");
+  bubble.style.maxWidth="100%";
+  bubble.style.whiteSpace="pre-wrap";
+  bubble.textContent=(item.role==="customer"?"أنت: ":"AI OFFICE: ")+item.content;
+  conversationMessages.appendChild(bubble);
+ }
+ conversationMessages.scrollTop=conversationMessages.scrollHeight;
+}
+async function loadTracking(){
+ const id=trackId.value.trim(),token=trackToken.value.trim();
+ if(!id||!token){showTrackingMessage("أدخل رقم الطلب ورمز المتابعة.","err");return;}
+ const button=document.getElementById("loadTracking");
+ button.disabled=true;
+ try{
+  const response=await fetch("/api/portal/orders/"+encodeURIComponent(id),{headers:{"x-order-access-token":token},cache:"no-store"});
+  const data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.message||"تعذر تحميل الطلب");
+  activeOrder=id;
+  trackingPanel.hidden=false;
+  document.getElementById("trackingSummary").textContent="الطلب #"+data.order.id+" — الحالة: "+data.order.status;
+  document.getElementById("trackingEmployee").textContent="الموظف المختص: "+(data.order.assignedEmployee||"بانتظار الإسناد");
+  document.getElementById("trackingResult").textContent=data.order.aiResult||"لم تصدر نتيجة التنفيذ بعد.";
+  renderConversation(data.order.messages);
+  showTrackingMessage("تم التحقق من رمز المتابعة وتحميل الطلب.","ok");
+ }catch(error){trackingPanel.hidden=true;showTrackingMessage(error.message||"حدث خطأ أثناء تحميل الطلب.","err");}
+ finally{button.disabled=false;}
+}
+
 document.getElementById("year").textContent=new Date().getFullYear();
 function showMessage(text,type){message.textContent=text;message.className="message show "+type;}
 form.addEventListener("submit",async(event)=>{
@@ -103,14 +161,33 @@ form.addEventListener("submit",async(event)=>{
   const response=await fetch("/api/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   const data=await response.json();
   if(!response.ok||!data.success) throw new Error(data.message||"تعذر إرسال الطلب");
-  showMessage("تم استلام طلبك بنجاح. رقم الطلب: "+data.order.id+" — احتفظ بالرقم للمتابعة.","ok");
+  trackId.value=data.order.id;
+  trackToken.value=data.accessToken;
+  showMessage("تم استلام طلبك. رقم الطلب: "+data.order.id+" — رمز المتابعة السري: "+data.accessToken+" — احتفظ بالرقم والرمز معًا؛ سيظهر الرمز مرة واحدة فقط.","ok");
   form.reset();
+  document.getElementById("tracking").scrollIntoView({behavior:"smooth"});
+  await loadTracking();
  }catch(error){
   showMessage(error.message||"حدث خطأ أثناء إرسال الطلب. حاول مرة أخرى.","err");
  }finally{
   submitButton.disabled=false;
   submitButton.textContent="إرسال الطلب";
  }
+});
+document.getElementById("loadTracking").addEventListener("click",loadTracking);
+document.getElementById("sendCustomerMessage").addEventListener("click",async()=>{
+ const text=document.getElementById("customerMessage").value.trim();
+ if(!activeOrder||!text){showTrackingMessage("حمّل طلبك أولًا واكتب رسالة.","err");return;}
+ const button=document.getElementById("sendCustomerMessage");
+ button.disabled=true;
+ try{
+  const response=await fetch("/api/portal/orders/"+encodeURIComponent(activeOrder)+"/messages",{method:"POST",headers:{"Content-Type":"application/json","x-order-access-token":trackToken.value.trim()},body:JSON.stringify({message:text})});
+  const data=await response.json();
+  if(!response.ok||!data.success)throw new Error(data.message||"تعذر إرسال الرسالة");
+  document.getElementById("customerMessage").value="";
+  await loadTracking();
+ }catch(error){showTrackingMessage(error.message||"تعذر إرسال الرسالة.","err");}
+ finally{button.disabled=false;}
 });
 </script>
 </body>
