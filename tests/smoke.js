@@ -100,6 +100,37 @@ async function json(path, options = {}) {
     const emptyCvExport = await json(`/api/orders/${id}/cv.docx`);
     assert.equal(emptyCvExport.status, 409, "CV export must reject orders without a generated CV result");
 
+    const cvOrder = await json("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({
+        customerName: "CV Template Test",
+        customerEmail: "cv-template@example.com",
+        service: "سيرة ذاتية",
+        price: 59,
+        description: "طلب اختبار قوالب السيرة الذاتية"
+      })
+    });
+    assert.equal(cvOrder.status, 201);
+    const cvId = cvOrder.body.order.id;
+    const saveCvResult = await json(`/api/orders/${cvId}`, {
+      method: "PUT",
+      body: JSON.stringify({ aiResult: "# الملخص المهني\nمحمد مثال\n## المهارات\n- التواصل والعمل الجماعي" })
+    });
+    assert.equal(saveCvResult.status, 200);
+    for (const template of ["classic", "modern", "executive", "minimal"]) {
+      const printResponse = await fetch(`${base}/api/orders/${cvId}/cv/print?template=${template}`, { headers: { Cookie: adminCookie } });
+      assert.equal(printResponse.status, 200);
+      const printHtml = await printResponse.text();
+      assert.ok(printHtml.includes(`class="cv cv-${template}"`), `print export must apply ${template} design`);
+      const wordResponse = await fetch(`${base}/api/orders/${cvId}/cv.docx?template=${template}`, { headers: { Cookie: adminCookie } });
+      assert.equal(wordResponse.status, 200);
+      assert.match(wordResponse.headers.get("content-type") || "", /wordprocessingml\.document/);
+      const wordBytes = Buffer.from(await wordResponse.arrayBuffer());
+      assert.equal(wordBytes.subarray(0, 2).toString(), "PK", "Word export must be a valid ZIP-based DOCX container");
+    }
+    const removeCvOrder = await json(`/api/orders/${cvId}`, { method: "DELETE" });
+    assert.equal(removeCvOrder.status, 200);
+
     const executeBeforePayment = await json(`/api/orders/${id}/execute`, {
       method: "POST",
       body: JSON.stringify({})
