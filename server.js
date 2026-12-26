@@ -467,7 +467,7 @@ function selectEmployee(service, description) {
   const text = `${serviceText} ${descriptionText}`;
   // Accept common Arabic spellings and English CV aliases. The selected service
   // remains authoritative so unrelated words in the description cannot reroute it.
-  const cvPattern = /(سير(?:ة|ه)\\s*ذات(?:ية|يه)|resume|curriculum\\s+vitae|\\bcv\\b)/i;
+  const cvPattern = /(سير(?:ة|ه)\s*ذات(?:ية|يه)|resume|curriculum\s+vitae|\bcv\b)/i;
 
   // The selected service is authoritative; use the description only as a fallback.
   if (cvPattern.test(serviceText) || /سيرة|سيره/.test(serviceText)) return "CV AI";
