@@ -805,7 +805,8 @@ function cvResultToParagraphs(result) {
   return String(result || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 }
 
-function buildCvPrintHtml(order) {
+function buildCvPrintHtml(order, requestedTemplate = "classic") {
+  const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
   const synthetic = isSyntheticCV(order);
   const lines = cvResultToParagraphs(order.aiResult);
   const body = lines.map(line => {
@@ -830,20 +831,26 @@ p{margin:5px 0;font-size:14px}.bullet{padding-right:12px}
 .notice{border-color:#94a3b8;background:#f8fafc;color:#334155}
 .toolbar{display:flex;justify-content:center;gap:10px;margin:20px 0}
 button{padding:10px 18px;border:0;border-radius:8px;background:#312e81;color:#fff;font-size:15px;cursor:pointer}
+.cv{padding:24px 28px;min-height:250mm}.cv h1{color:#243247}.cv h2{color:#243247}
+.cv-modern{border-right:7px solid #2563a6;background:linear-gradient(90deg,#fff 0%,#fff 80%,#eaf3fb 100%)}.cv-modern h1{text-align:right;border-bottom:3px solid #2563a6;padding-bottom:12px}.cv-modern h2{color:#2563a6}
+.cv-executive{border-top:9px solid #344054;padding-top:32px}.cv-executive h1{border-bottom:1px solid #344054;padding-bottom:14px}
+.cv-minimal{padding:16px 10px}.cv-minimal h1{text-align:right;font-size:23px}.cv-minimal h2{border:0;border-right:3px solid #475569;padding-right:10px}
 @media print{body{margin:0;padding:0}.toolbar{display:none}}
 </style></head>
 <body><div class="toolbar"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
-<h1>السيرة الذاتية</h1>${warning}${body}
+<main class="cv cv-${template}"><h1>السيرة الذاتية</h1>${warning}${body}</main>
 </body></html>`;
 }
 
-async function buildCvDocx(order) {
+async function buildCvDocx(order, requestedTemplate = "classic") {
+  const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
+  const accent = ({ classic: "243247", modern: "2563A6", executive: "344054", minimal: "475569" })[template];
   const synthetic = isSyntheticCV(order);
   const paragraphs = [
     new Paragraph({
-      text: "السيرة الذاتية",
+      children: [new TextRun({ text: template === "executive" ? "السيرة الذاتية المهنية" : "السيرة الذاتية", bold: true, size: 34, color: accent })],
       heading: HeadingLevel.TITLE,
-      alignment: AlignmentType.CENTER,
+      alignment: template === "modern" || template === "minimal" ? AlignmentType.RIGHT : AlignmentType.CENTER,
       bidirectional: true,
       spacing: { after: 300 }
     })
@@ -868,7 +875,7 @@ async function buildCvDocx(order) {
     const isBullet = /^[-*]\s+/.test(line);
     const text = line.replace(/^#{1,3}\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
     paragraphs.push(new Paragraph({
-      children: [new TextRun({ text, bold: Boolean(heading) })],
+      children: [new TextRun({ text, bold: Boolean(heading), color: heading ? accent : "172033", size: heading ? 23 : 20 })],
       heading: heading ? HeadingLevel.HEADING_2 : undefined,
       bullet: isBullet ? { level: 0 } : undefined,
       alignment: AlignmentType.RIGHT,
@@ -901,7 +908,7 @@ app.get("/api/orders/:id/cv.docx", async (req, res) => {
     return res.status(400).json({ success: false, message: "تصدير الملفات متاح لطلبات السير الذاتية فقط." });
   }
   try {
-    const buffer = await buildCvDocx(order);
+    const buffer = await buildCvDocx(order, req.query.template);
     const filename = `cv-${String(order.id).replace(/[^a-zA-Z0-9_-]/g, "")}.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
@@ -924,7 +931,7 @@ app.get("/api/orders/:id/cv/print", (req, res) => {
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  return res.send(buildCvPrintHtml(order));
+  return res.send(buildCvPrintHtml(order, req.query.template));
 });
 
 // =====================================================
