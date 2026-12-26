@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const multer = require("multer");
+const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType } = require("docx");
 const path = require("path");
 const fs = require("fs");
 
@@ -534,65 +535,27 @@ async function runAI(prompt) {
 // =====================================================
 
 function selectEmployee(service, description) {
-  const text =
-    `${service || ""} ${description || ""}`
-      .toLowerCase();
+  const serviceText = String(service || "").trim().toLowerCase();
+  const text = `${serviceText} ${String(description || "").toLowerCase()}`;
 
-  if (
-    text.includes("خطاب") ||
-    text.includes("رسالة") ||
-    text.includes("مراسلة")
-  ) {
-    return "Letters AI";
-  }
+  // Respect the selected service first; CV requests always go to the specialist.
+  if (serviceText.includes("سيرة ذاتية") || serviceText.includes("السيرة الذاتية") || /\bcv\b/.test(serviceText)) return "CV AI";
+  if (/(سيرة ذاتية|السيرة الذاتية|resume|\bcv\b)/i.test(text)) return "CV AI";
+  if (serviceText.includes("خطاب") || serviceText.includes("مراسلات")) return "Letters AI";
+  if (serviceText.includes("تقرير")) return "Reports AI";
+  if (serviceText.includes("تحليل بيانات")) return "Data AI";
+  if (serviceText.includes("اجتماع")) return "Meetings AI";
+  if (serviceText.includes("مالية")) return "Finance AI";
+  if (serviceText.includes("مبيعات") || serviceText.includes("تسويق")) return "Sales AI";
+  if (serviceText.includes("إدارية") || serviceText.includes("ادارية")) return "Operations AI";
 
-  if (
-    text.includes("تقرير") ||
-    text.includes("بحث") ||
-    text.includes("وصف")
-  ) {
-    return "Reports AI";
-  }
-
-  if (
-    text.includes("تحليل") ||
-    text.includes("بيانات")
-  ) {
-    return "Data AI";
-  }
-
-  if (
-    text.includes("اجتماع") ||
-    text.includes("محضر")
-  ) {
-    return "Meetings AI";
-  }
-
-  if (
-    text.includes("مالية") ||
-    text.includes("حساب") ||
-    text.includes("ميزانية")
-  ) {
-    return "Finance AI";
-  }
-
-  if (
-    text.includes("بيع") ||
-    text.includes("مبيعات") ||
-    text.includes("تسويق") ||
-    text.includes("إعلان") ||
-    text.includes("اعلان")
-  ) {
-    return "Sales AI";
-  }
-
-  if (
-    text.includes("تشغيل") ||
-    text.includes("عملية") ||
-    text.includes("إدارة")
-  ) {
-    return "Operations AI";
-  }
+  if (/(خطاب|رسالة رسمية|مراسلة|تعميم|طلب إجازة|طلب اجازه)/.test(text)) return "Letters AI";
+  if (/(تقرير|بحث|ملخص تنفيذي)/.test(text)) return "Reports AI";
+  if (/(تحليل|بيانات|مؤشرات|إحصائيات|احصائيات)/.test(text)) return "Data AI";
+  if (/(اجتماع|محضر|جدول أعمال|جدول اعمال)/.test(text)) return "Meetings AI";
+  if (/(مالية|حساب|ميزانية|تكلفة|مصروفات|إيرادات|ايرادات)/.test(text)) return "Finance AI";
+  if (/(بيع|مبيعات|تسويق|إعلان|اعلان|مشروع|ربح|أرباح|ارباح|فلوس|متجر|منتج|دراسة جدوى|خطة عمل|عملاء|حملة|محتوى|منشورات)/.test(text)) return "Sales AI";
+  if (/(تشغيل|عملية|إدارة|ادارة|إجراء|اجراء|تنظيم|موارد بشرية)/.test(text)) return "Operations AI";
 
   return "AI General Office";
 }
@@ -604,6 +567,7 @@ function selectEmployee(service, description) {
 async function executeAIOrder(order) {
   const employee = selectEmployee(order.service, order.description);
   const roleInstructions = {
+    "CV AI": "أنت خبير توظيف وكتابة سير ذاتية احترافية ومتوافقة مع أنظمة ATS. أنشئ سيرة ذاتية واضحة وسهلة القراءة، بعناوين قياسية وترتيب زمني عكسي عند توفر التواريخ. استخرج فقط المعلومات التي قدمها العميل. لا تخترع خبرات أو مسميات وظيفية أو تواريخ أو شهادات أو مهارات أو أرقام إنجازات. إذا كانت البيانات كافية، أخرج سيرة ذاتية مكتملة ومنظمة تتضمن: الاسم ووسائل التواصل (إذا قدمت)، المسمى المستهدف، ملخصًا مهنيًا، المهارات، الخبرات، التعليم، الدورات والشهادات، واللغات (فقط إذا قدمها). حسّن الصياغة لتكون موجهة للوظيفة المستهدفة مع الحفاظ على الحقيقة. تجنب الجداول والأعمدة والرسومات والرموز المعقدة التي تعيق ATS. إذا لم يرفق العميل سيرته أو لم يحدد الوظيفة المستهدفة أو تنقص بيانات أساسية، اسأله سؤالًا محددًا واحدًا عن أهم معلومة ناقصة بدل اختراعها. يمكنك أيضًا مراجعة سيرة موجودة وتقديم نسخة محسنة وملاحظات ATS منفصلة.",,
     "Letters AI": "أنت كاتب مراسلات محترف. أنشئ خطابات ورسائل رسمية دقيقة وواضحة.",
     "Reports AI": "أنت محلل وباحث. أنشئ تقارير منظمة ولا تختلق مصادر أو أرقامًا.",
     "Data AI": "أنت محلل بيانات. وضح المنهج والافتراضات ولا تدّع تحليل بيانات غير متاحة.",
@@ -636,6 +600,7 @@ async function reviewAIResult(order, result) {
 {"score":0,"passed":false,"feedback":"ملاحظات موجزة باللغة العربية","issues":["نقاط النقص أو المخاطر"]}
 قواعد التقييم:
 - الدرجة عدد صحيح من 0 إلى 100.
+- في السير الذاتية: افحص وضوح الأقسام، والصياغة المهنية، وملاءمة الوظيفة المستهدفة، وقابلية القراءة بواسطة ATS، وعدم اختلاق أي خبرة أو مؤهل أو تاريخ. لا تمنح اجتيازًا عند وجود ادعاءات غير مدعومة.
 - passed true فقط إذا كانت النتيجة مكتملة وملائمة وخالية من الأخطاء الجوهرية والمعلومات المختلقة.
 - passed true فقط إذا كانت الدرجة 80 أو أكثر ولا توجد issues جوهرية.
 - إذا كانت المعلومات غير كافية فاجعل passed false.
@@ -819,6 +784,109 @@ app.get("/api/orders/:id", (req, res) => {
 });
 
 // =====================================================
+// CV DOCUMENT EXPORTS
+// =====================================================
+
+function isSyntheticCV(order, result = order.aiResult || "") {
+  const text = `${order.description || ""} ${result || ""}`;
+  return /(افتراضي|افتراضية|تجريبي|تجريبية|غير حقيقي|غير حقيقية|للاختبار|جامعة افتراضية|شركة افتراضية)/i.test(text);
+}
+
+function escapeHtml(value) {
+  return String(value || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function cvResultToParagraphs(result) {
+  return String(result || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+}
+
+function buildCvPrintHtml(order) {
+  const synthetic = isSyntheticCV(order);
+  const lines = cvResultToParagraphs(order.aiResult);
+  const body = lines.map(line => {
+    const heading = line.match(/^#{1,3}\s+(.+)$/);
+    if (heading) return `<h2>${escapeHtml(heading[1].replace(/\*\*/g, ""))}</h2>`;
+    if (/^[-*]\s+/.test(line)) return `<p class="bullet">• ${escapeHtml(line.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))}</p>`;
+    return `<p>${escapeHtml(line.replace(/\*\*/g, ""))}</p>`;
+  }).join("\n");
+  const warning = synthetic
+    ? '<div class="warning">نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.</div>'
+    : '<div class="notice">مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.</div>';
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>السيرة الذاتية - ${escapeHtml(order.customerName)}</title>
+<style>
+@page{size:A4;margin:18mm}
+body{font-family:Tahoma,Arial,sans-serif;color:#172033;line-height:1.8;max-width:800px;margin:30px auto;padding:0 24px}
+h1{font-size:25px;text-align:center;margin:0 0 18px}h2{font-size:17px;margin:20px 0 6px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
+p{margin:5px 0;font-size:14px}.bullet{padding-right:12px}
+.warning,.notice{padding:10px 14px;margin:0 0 18px;border:1px solid #d97706;background:#fff7ed;color:#92400e;border-radius:8px;font-weight:bold}
+.notice{border-color:#94a3b8;background:#f8fafc;color:#334155}
+.toolbar{display:flex;justify-content:center;gap:10px;margin:20px 0}
+button{padding:10px 18px;border:0;border-radius:8px;background:#312e81;color:#fff;font-size:15px;cursor:pointer}
+@media print{body{margin:0;padding:0}.toolbar{display:none}}
+</style></head>
+<body><div class="toolbar"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
+<h1>السيرة الذاتية</h1>${warning}${body}
+</body></html>`;
+}
+
+async function buildCvDocx(order) {
+  const synthetic = isSyntheticCV(order);
+  const paragraphs = [
+    new Paragraph({
+      text: "السيرة الذاتية",
+      heading: HeadingLevel.TITLE,
+      alignment: AlignmentType.CENTER,
+      bidirectional: true,
+      spacing: { after: 300 }
+    })
+  ];
+  if (synthetic) {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: "نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.", bold: true, color: "B45309" })],
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: 240 }
+    }));
+  } else {
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text: "مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.", italics: true, color: "475569" })],
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: 240 }
+    }));
+  }
+  for (const line of cvResultToParagraphs(order.aiResult)) {
+    const heading = line.match(/^#{1,3}\s+(.+)$/);
+    const isBullet = /^[-*]\s+/.test(line);
+    const text = line.replace(/^#{1,3}\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
+    paragraphs.push(new Paragraph({
+      children: [new TextRun({ text, bold: Boolean(heading) })],
+      heading: heading ? HeadingLevel.HEADING_2 : undefined,
+      bullet: isBullet ? { level: 0 } : undefined,
+      alignment: AlignmentType.RIGHT,
+      bidirectional: true,
+      spacing: { after: heading ? 120 : 80 }
+    }));
+  }
+  const document = new Document({
+    sections: [{
+      properties: {},
+      children: paragraphs
+    }]
+  });
+  return Packer.toBuffer(document);
+}
+
+
+// =====================================================
 // CREATE ORDER
 // =====================================================
 
@@ -960,6 +1028,12 @@ app.post(
 
       const aiResult = await executeAIOrder(order);
       const qualityReview = await reviewAIResult(order, aiResult.result);
+      if (aiResult.employee === "CV AI" && isSyntheticCV(order, aiResult.result)) {
+        qualityReview.passed = false;
+        qualityReview.score = Math.min(Number(qualityReview.score) || 0, 79);
+        qualityReview.feedback = "السيرة تحتوي على بيانات افتراضية أو تجريبية؛ لا يجوز اعتمادها أو تسليمها كسيرة حقيقية.";
+        qualityReview.issues = [...new Set([...(qualityReview.issues || []), "بيانات افتراضية أو تجريبية: يلزم استبدالها ببيانات صحيحة والتحقق منها قبل التسليم."])];
+      }
 
       // -----------------------------------------------
       // SAVE RESULT
