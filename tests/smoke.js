@@ -70,6 +70,22 @@ async function json(path, options = {}) {
     const health = await json("/api/health");
     assert.equal(health.body.status, "online");
 
+    const cvOrder = await json("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({ customerName: "CV Routing Test", customerEmail: "cv-routing@example.com", service: "سيرة ذاتية (CV)", description: "إنشاء سيرة ذاتية احترافية" })
+    });
+    assert.equal(cvOrder.status, 201);
+    const cvDetails = await json("/api/orders/" + cvOrder.body.order.id);
+    assert.equal(cvDetails.body.order.assignedEmployee, "CV AI", "CV requests must route to CV AI");
+
+    const letterOrder = await json("/api/orders", {
+      method: "POST",
+      body: JSON.stringify({ customerName: "Letter Routing Test", customerEmail: "letter-routing@example.com", service: "خطاب رسمي", description: "يتضمن المستند كلمة CV" })
+    });
+    assert.equal(letterOrder.status, 201);
+    const letterDetails = await json("/api/orders/" + letterOrder.body.order.id);
+    assert.equal(letterDetails.body.order.assignedEmployee, "Letters AI", "selected letter service must take priority over unrelated CV words");
+
     const created = await json("/api/orders", {
       method: "POST",
       body: JSON.stringify({
@@ -119,6 +135,25 @@ async function json(path, options = {}) {
     const orderAfterMessageBody = await orderAfterMessage.json();
     assert.equal(orderAfterMessageBody.order.messages.length, 1, "saved customer messages must appear in order tracking");
     assert.equal(orderAfterMessageBody.order.messages[0].content, "أرغب في معرفة خطوات تنفيذ طلبي");
+    const customerReplyView = await fetch(base + "/api/portal/orders/" + cvOrder.body.order.id, {
+      headers: { "x-order-access-token": cvOrder.body.accessToken }, cache: "no-store"
+    });
+    const customerReplyBody = await customerReplyView.json();
+    assert.equal(customerReplyBody.order.messages.at(-1).role, "admin", "admin replies must be visible in customer tracking");
+
+    const unauthorizedReply = await fetch(base + "/api/orders/" + cvOrder.body.order.id + "/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "رد غير مصادق عليه" })
+    });
+    assert.equal(unauthorizedReply.status, 401, "admin replies must require authentication");
+
+    const adminReply = await json("/api/orders/" + cvOrder.body.order.id + "/messages", {
+      method: "POST",
+      body: JSON.stringify({ message: "وصلتنا بيانات سيرتك، وسنراجعها." })
+    });
+    assert.equal(adminReply.status, 201);
+    assert.equal(adminReply.body.conversation.at(-1).role, "admin");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
