@@ -521,7 +521,9 @@ function safeCredentialEqual(provided, expected) {
 }
 
 app.use("/api", (req, res, next) => {
-  if (req.method === "POST" && req.path === "/orders") return next();
+  // Public read-only health endpoints must match the dashboard's fetch bridge.
+  if ((req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
+      (req.method === "POST" && req.path === "/orders")) return next();
 
   const username = process.env.ADMIN_USERNAME;
   const password = process.env.ADMIN_PASSWORD;
