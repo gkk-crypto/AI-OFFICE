@@ -491,8 +491,8 @@ app.use("/api", (req, res, next) => {
   if (
     (req.method === "GET" && (req.path === "/health" || req.path === "/ai/status")) ||
     (req.method === "POST" && req.path === "/orders") ||
-    (req.method === "GET" && /^\\/portal\\/orders\\/[^/]+$/.test(req.path)) ||
-    ((req.method === "GET" || req.method === "POST") && /^\\/portal\\/orders\\/[^/]+\\/messages$/.test(req.path))
+    (req.method === "GET" && /^\/portal\/orders\/[^/]+$/.test(req.path)) ||
+    ((req.method === "GET" || req.method === "POST") && /^\/portal\/orders\/[^/]+\/messages$/.test(req.path))
   ) return next();
 
   const username = process.env.ADMIN_USERNAME;
