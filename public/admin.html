@@ -1357,7 +1357,7 @@ function renderOrder(order){
             👁️ عرض النتيجة
           </button>
 
-          ${selectEmployee(order.service, order.description) === "CV AI" ? `
+          ${(order.assignedEmployee === "CV AI" || String(order.service || "").includes("سيرة ذاتية")) ? `
           <button class="action-btn" onclick="downloadCvWord('${escapeHtml(order.id)}')">📄 تنزيل Word</button>
           <button class="action-btn" onclick="printCv('${escapeHtml(order.id)}')">🖨️ طباعة / PDF</button>
           ` : ""}
