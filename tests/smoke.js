@@ -63,11 +63,14 @@ async function json(path, options = {}) {
     const unauthorized = await fetch(base + "/api/dashboard");
     assert.equal(unauthorized.status, 401, "admin APIs must reject unauthenticated requests");
 
-    const crossOriginAdmin = await fetch(base + "/api/dashboard", {
+    const crossOriginAdmin = await fetch(base + "/api/orders/unknown/messages", {
+      method: "POST",
       headers: {
+        "Content-Type": "application/json",
         Authorization: "Basic " + Buffer.from("ci-admin:ci-password").toString("base64"),
         Origin: "https://untrusted.example"
-      }
+      },
+      body: JSON.stringify({ message: "محاولة من مصدر خارجي" })
     });
     assert.equal(crossOriginAdmin.status, 403, "cross-origin state-changing requests must be blocked");
 
