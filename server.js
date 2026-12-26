@@ -809,6 +809,7 @@ function cvResultToParagraphs(result) {
 
 function buildCvPrintHtml(order, requestedTemplate = "classic") {
   const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
+  const fontFamily = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
   const synthetic = isSyntheticCV(order);
   const lines = cvResultToParagraphs(order.aiResult);
   const body = lines.map(line => {
@@ -824,11 +825,14 @@ function buildCvPrintHtml(order, requestedTemplate = "classic") {
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>السيرة الذاتية - ${escapeHtml(order.customerName)}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 @page{size:A4;margin:18mm}
-body{font-family:Tahoma,Arial,sans-serif;color:#172033;line-height:1.8;max-width:800px;margin:30px auto;padding:0 24px}
-h1{font-size:25px;text-align:center;margin:0 0 18px}h2{font-size:17px;margin:20px 0 6px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
-p{margin:5px 0;font-size:14px}.bullet{padding-right:12px}
+body{font-family:"${fontFamily}",Arial,Tahoma,sans-serif;color:#172033;line-height:1.25;max-width:800px;margin:30px auto;padding:0 24px}
+h1{font-size:24pt;text-align:center;margin:0 0 18px}h2{font-size:14pt;margin:16px 0 6px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
+p{margin:5px 0;font-size:11.5pt}.bullet{padding-right:12px}
 .warning,.notice{padding:10px 14px;margin:0 0 18px;border:1px solid #d97706;background:#fff7ed;color:#92400e;border-radius:8px;font-weight:bold}
 .notice{border-color:#94a3b8;background:#f8fafc;color:#334155}
 .toolbar{display:flex;justify-content:center;gap:10px;margin:20px 0}
@@ -846,11 +850,13 @@ button{padding:10px 18px;border:0;border-radius:8px;background:#312e81;color:#ff
 
 async function buildCvDocx(order, requestedTemplate = "classic") {
   const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
+  const fontFamily = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
   const accent = ({ classic: "243247", modern: "2563A6", executive: "344054", minimal: "475569" })[template];
+  const cvTextRun = (text, options = {}) => new TextRun({ ...options, text, font: fontFamily });
   const synthetic = isSyntheticCV(order);
   const paragraphs = [
     new Paragraph({
-      children: [new TextRun({ text: template === "executive" ? "السيرة الذاتية المهنية" : "السيرة الذاتية", bold: true, size: 34, color: accent })],
+      children: [cvTextRun(template === "executive" ? "السيرة الذاتية المهنية" : "السيرة الذاتية", { bold: true, size: 46, color: accent })],
       heading: HeadingLevel.TITLE,
       alignment: template === "modern" || template === "minimal" ? AlignmentType.RIGHT : AlignmentType.CENTER,
       bidirectional: true,
@@ -859,14 +865,14 @@ async function buildCvDocx(order, requestedTemplate = "classic") {
   ];
   if (synthetic) {
     paragraphs.push(new Paragraph({
-      children: [new TextRun({ text: "نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.", bold: true, color: "B45309" })],
+      children: [cvTextRun("نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.", { bold: true, color: "B45309", size: 22 })],
       alignment: AlignmentType.RIGHT,
       bidirectional: true,
       spacing: { after: 240 }
     }));
   } else {
     paragraphs.push(new Paragraph({
-      children: [new TextRun({ text: "مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.", italics: true, color: "475569" })],
+      children: [cvTextRun("مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.", { italics: true, color: "475569", size: 22 })],
       alignment: AlignmentType.RIGHT,
       bidirectional: true,
       spacing: { after: 240 }
@@ -877,7 +883,7 @@ async function buildCvDocx(order, requestedTemplate = "classic") {
     const isBullet = /^[-*]\s+/.test(line);
     const text = line.replace(/^#{1,3}\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
     paragraphs.push(new Paragraph({
-      children: [new TextRun({ text, bold: Boolean(heading), color: heading ? accent : "172033", size: heading ? 23 : 20 })],
+      children: [cvTextRun(text, { bold: Boolean(heading), color: heading ? accent : "172033", size: heading ? 28 : 23 })],
       heading: heading ? HeadingLevel.HEADING_2 : undefined,
       bullet: isBullet ? { level: 0 } : undefined,
       alignment: AlignmentType.RIGHT,
