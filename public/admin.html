@@ -542,7 +542,7 @@ footer{
       <p>نظام إدارة الأعمال والخدمات الرقمية بالذكاء الاصطناعي</p>
     </div>
 
-    <div class="status">
+    <div class="status"><button id="logoutButton" class="action-btn" type="button">تسجيل الخروج</button> 
       <span class="status-dot">●</span>
       النظام متصل
     </div>
@@ -2012,5 +2012,5 @@ init();
 
 </script>
 
-</body>
+<script>document.getElementById('logoutButton')?.addEventListener('click',async()=>{await fetch('/api/admin/logout',{method:'POST'});window.location.assign('/admin-login.html');});</script>\n</body>
 </html>
