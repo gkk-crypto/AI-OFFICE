@@ -130,6 +130,8 @@ async function json(path, options = {}) {
       assert.equal(printResponse.status, 200);
       const printHtml = await printResponse.text();
       assert.ok(printHtml.includes(`class="cv cv-${template}"`), `print export must apply ${template} design`);
+      const expectedFont = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
+      assert.ok(printHtml.includes(`font-family:"${expectedFont}"`), `print export must apply ${expectedFont} font for ${template}`);
       const wordResponse = await fetch(`${base}/api/orders/${cvId}/cv.docx?template=${template}`, { headers: { Cookie: adminCookie } });
       assert.equal(wordResponse.status, 200);
       assert.match(wordResponse.headers.get("content-type") || "", /wordprocessingml\.document/);
