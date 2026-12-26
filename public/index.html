@@ -935,6 +935,44 @@ footer{
 
 const $ = (id) => document.getElementById(id);
 
+// Temporary admin sign-in bridge: credentials stay in this page's memory only.
+let aiOfficeAdminAuth = null;
+const aiOfficeNativeFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const requestUrl = new URL(typeof input === "string" ? input : input.url, window.location.href);
+  const method = String(init.method || (typeof input !== "string" ? input.method : "GET") || "GET").toUpperCase();
+  const isApi = requestUrl.pathname.startsWith("/api/");
+  const isPublic = requestUrl.pathname === "/api/health" ||
+    requestUrl.pathname === "/api/ai/status" ||
+    (requestUrl.pathname === "/api/orders" && method === "POST");
+  if (!isApi || isPublic) return aiOfficeNativeFetch(input, init);
+
+  const makeAuth = () => {
+    const username = window.prompt("اسم مستخدم مدير AI OFFICE:");
+    if (username === null) return null;
+    const password = window.prompt("كلمة مرور مدير AI OFFICE:");
+    if (password === null) return null;
+    return "Basic " + btoa(unescape(encodeURIComponent(username + ":" + password)));
+  };
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!aiOfficeAdminAuth) aiOfficeAdminAuth = makeAuth();
+    if (!aiOfficeAdminAuth) {
+      return new Response(JSON.stringify({ success: false, message: "تم إلغاء تسجيل الدخول" }), {
+        status: 401, headers: { "Content-Type": "application/json" }
+      });
+    }
+    const headers = new Headers(init.headers || {});
+    headers.set("Authorization", aiOfficeAdminAuth);
+    const response = await aiOfficeNativeFetch(input, { ...init, headers });
+    if (response.status !== 401) return response;
+    aiOfficeAdminAuth = null;
+  }
+  return new Response(JSON.stringify({ success: false, message: "تعذر تسجيل الدخول" }), {
+    status: 401, headers: { "Content-Type": "application/json" }
+  });
+};
+
 
 /* =====================================================
    أدوات عامة
@@ -1486,7 +1524,7 @@ async function changeStatus(id){
 
   const status =
     prompt(
-      "اكتب الحالة:\nnew = جديد\nprocessing = قيد التنفيذ\nreview = مراجعة\ncompleted = مكتمل\ndelivered = تم التسليم\ncancelled = ملغي"
+      "اكتب الحالة:\nnew = جديد\nprocessing = قيد التنفيذ\nreview = مراجعة\ncancelled = ملغي\n\nالتسليم يتم فقط من زر اعتماد وتسليم بعد اجتياز الجودة."
     );
 
   if(!status) return;
@@ -1495,8 +1533,6 @@ async function changeStatus(id){
     "new",
     "processing",
     "review",
-    "completed",
-    "delivered",
     "cancelled"
   ];
 
@@ -1709,7 +1745,8 @@ async function deliverOrder(id){
             "Content-Type":"application/json"
           },
           body:JSON.stringify({
-            status:"delivered"
+            status:"delivered",
+            humanApproval:true
           })
         }
       );
