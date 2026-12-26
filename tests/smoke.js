@@ -71,6 +71,7 @@ async function json(path, options = {}) {
         customerEmail: "customer@example.com",
         serviceId: "resume",
         cvTemplate: "modern",
+        cvLanguage: "bilingual",
         description: "صاحب السيرة: أحمد محمد العتيبي. إنشاء سيرة ذاتية احترافية.",
         price: 1
       })
@@ -83,6 +84,7 @@ async function json(path, options = {}) {
     assert.equal(afterUnpaidPublicOrder.body.paidOrders, baselinePaidOrders, "an unpaid storefront order must not increase paid-order count");
     const storedPublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`);
     assert.equal(storedPublicOrder.body.order.cvTemplate, "modern", "selected CV template must be saved on the order");
+    assert.equal(storedPublicOrder.body.order.cvLanguage, "bilingual", "selected CV language must be saved on the order");
     assert.equal(publicOrder.body.order.status, "new");
 
     const removePublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`, {
@@ -122,7 +124,7 @@ async function json(path, options = {}) {
     const cvId = cvOrder.body.order.id;
     const saveCvResult = await json(`/api/orders/${cvId}`, {
       method: "PUT",
-      body: JSON.stringify({ aiResult: "# الملخص المهني\nمحمد مثال\n## المهارات\n- التواصل والعمل الجماعي" })
+      body: JSON.stringify({ aiResult: "[[ARABIC VERSION]]\n# الملخص المهني\nمحمد مثال\n## المهارات\n- التواصل والعمل الجماعي\n[[ENGLISH VERSION]]\n# Professional Summary\nSample Candidate\n## Skills\n- Communication and teamwork" })
     });
     assert.equal(saveCvResult.status, 200);
     for (const template of ["classic", "modern", "executive", "minimal"]) {
@@ -132,6 +134,8 @@ async function json(path, options = {}) {
       assert.ok(printHtml.includes(`class="cv cv-${template}"`), `print export must apply ${template} design`);
       const expectedFont = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
       assert.ok(printHtml.includes(`font-family:"${expectedFont}"`), `print export must apply ${expectedFont} font for ${template}`);
+      assert.ok(printHtml.includes('class="rtl" lang="ar" dir="rtl"'), "print export must preserve Arabic RTL paragraphs");
+      assert.ok(printHtml.includes('class="ltr" lang="en" dir="ltr"'), "print export must preserve English LTR paragraphs");
       const wordResponse = await fetch(`${base}/api/orders/${cvId}/cv.docx?template=${template}`, { headers: { Cookie: adminCookie } });
       assert.equal(wordResponse.status, 200);
       assert.match(wordResponse.headers.get("content-type") || "", /wordprocessingml\.document/);
