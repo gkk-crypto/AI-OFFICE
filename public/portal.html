@@ -118,7 +118,7 @@ function renderConversation(messages){
   bubble.className="bubble "+(item.role==="customer"?"user":"assistant");
   bubble.style.maxWidth="100%";
   bubble.style.whiteSpace="pre-wrap";
-  bubble.textContent=(item.role==="customer"?"أنت: ":"AI OFFICE: ")+item.content;
+  bubble.textContent=(item.role==="customer"?"أنت: ":item.role==="admin"?"فريق AI OFFICE: ":"AI OFFICE: ")+item.content;
   conversationMessages.appendChild(bubble);
  }
  conversationMessages.scrollTop=conversationMessages.scrollHeight;
