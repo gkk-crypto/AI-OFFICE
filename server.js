@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
@@ -506,6 +507,55 @@ ${result}
     };
   }
 }
+
+// =====================================================
+// ADMIN API AUTHENTICATION
+// =====================================================
+// The public customer order-creation endpoint remains unauthenticated.
+// All dashboard, order-reading, payment, quality, execution and delivery
+// operations require HTTPS Basic Authentication configured in Render.
+function safeCredentialEqual(provided, expected) {
+  const left = crypto.createHash("sha256").update(String(provided)).digest();
+  const right = crypto.createHash("sha256").update(String(expected)).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+app.use("/api", (req, res, next) => {
+  if (req.method === "POST" && req.path === "/orders") return next();
+
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!username || !password) {
+    return res.status(503).json({
+      success: false,
+      message: "إعدادات دخول المدير غير مكتملة. يرجى ضبط ADMIN_USERNAME و ADMIN_PASSWORD"
+    });
+  }
+
+  const authorization = String(req.headers.authorization || "");
+  const match = authorization.match(/^Basic\\s+(.+)$/i);
+  if (!match) {
+    res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
+    return res.status(401).json({ success: false, message: "يلزم تسجيل دخول المدير" });
+  }
+
+  let decoded = "";
+  try {
+    decoded = Buffer.from(match[1], "base64").toString("utf8");
+  } catch {
+    return res.status(401).json({ success: false, message: "بيانات الدخول غير صحيحة" });
+  }
+
+  const separator = decoded.indexOf(":");
+  const providedUser = separator >= 0 ? decoded.slice(0, separator) : "";
+  const providedPassword = separator >= 0 ? decoded.slice(separator + 1) : "";
+  if (!safeCredentialEqual(providedUser, username) || !safeCredentialEqual(providedPassword, password)) {
+    res.set("WWW-Authenticate", 'Basic realm="AI OFFICE Admin", charset="UTF-8"');
+    return res.status(401).json({ success: false, message: "بيانات الدخول غير صحيحة" });
+  }
+
+  return next();
+});
 
 // =====================================================
 // DASHBOARD
