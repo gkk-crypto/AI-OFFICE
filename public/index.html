@@ -19,7 +19,7 @@ nav{display:flex;justify-content:space-between;align-items:center;gap:16px}.bran
 .price{font-size:22px;font-weight:800;color:#312e81}.price small{font-size:12px;font-weight:400;color:var(--muted)}
 .order-panel{background:#fff;border:1px solid var(--line);border-radius:20px;padding:26px;margin:0 auto 55px;max-width:760px;box-shadow:0 12px 36px #0f172a0a}
 .order-panel h2{margin:0 0 8px}.muted{color:var(--muted);line-height:1.7}
-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}#cvTemplateField[hidden]{display:none}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}label{font-size:14px;font-weight:700}
+form{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}#cvTemplateField[hidden],#cvLanguageField[hidden]{display:none}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}label{font-size:14px;font-weight:700}
 input,select,textarea{font:inherit;padding:13px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;width:100%;outline:none}input:focus,select:focus,textarea:focus{border-color:var(--purple);box-shadow:0 0 0 3px #4f46e51a}textarea{min-height:125px;resize:vertical}
 .selected-price{background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:13px;color:#3730a3;font-weight:700}
 button{border:0;border-radius:11px;padding:14px 18px;background:linear-gradient(120deg,#4f46e5,#312e81);color:#fff;font-weight:700;font-size:15px;cursor:pointer}button:disabled{opacity:.6;cursor:wait}
@@ -49,6 +49,7 @@ footer{text-align:center;color:var(--muted);padding:25px 0;border-top:1px solid 
 <div class="field"><label for="customerEmail">البريد الإلكتروني</label><input id="customerEmail" name="customerEmail" type="email" maxlength="254" required placeholder="name@example.com"></div>
 <div class="field full"><label for="serviceId">الخدمة المطلوبة</label><select id="serviceId" name="serviceId" required><option value="">اختر الخدمة</option></select></div>
 <div class="field full"><div class="selected-price" id="selectedPrice">اختر خدمة لعرض السعر</div></div>
+<div class="field full" id="cvLanguageField" hidden><label for="cvLanguage">لغة السيرة الذاتية</label><select id="cvLanguage" name="cvLanguage"><option value="ar" selected>العربية فقط</option><option value="en">English only — الإنجليزية فقط</option><option value="bilingual">العربية والإنجليزية معًا</option></select><small class="muted">اختر اللغة التي تريد استلام السيرة بها.</small></div>
 <div class="field full" id="cvTemplateField" hidden><label for="cvTemplate">تصميم السيرة الذاتية</label><select id="cvTemplate" name="cvTemplate"><option value="classic" selected>كلاسيكي — موصى به ومتوافق مع ATS</option><option value="modern">عصري</option><option value="executive">تنفيذي</option><option value="minimal">بسيط</option></select><small class="muted">يمكنك اختيار التصميم الآن، وسيظهر في ملف Word ونسخة PDF.</small></div>
 <div class="field full"><label for="description">تفاصيل الطلب</label><textarea id="description" name="description" maxlength="20000" required placeholder="اكتب المعلومات والمتطلبات التي تساعدنا على تنفيذ خدمتك بدقة..."></textarea></div>
 <div class="field full"><button id="submitButton" type="submit">إرسال طلب الخدمة</button></div>
@@ -70,6 +71,7 @@ function renderServices(){
 function updatePrice(){
  const item=services.find(x=>x.id===$("serviceId").value);
  $("cvTemplateField").hidden = !item || item.id !== "resume";
+ $("cvLanguageField").hidden = !item || item.id !== "resume";
  $("selectedPrice").textContent=item?"السعر: "+Number(item.price).toLocaleString("ar-SA")+" ريال سعودي":"اختر خدمة لعرض السعر";
 }
 async function loadServices(){
@@ -85,7 +87,7 @@ $("orderForm").addEventListener("submit",async event=>{
  button.disabled=true;button.textContent="جارٍ إرسال الطلب...";
  message.className="message";message.textContent="";
  try{
-  const response=await fetch("/api/public/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customerName:$("customerName").value.trim(),customerEmail:$("customerEmail").value.trim(),serviceId:$("serviceId").value,cvTemplate:$("cvTemplate").value,description:$("description").value.trim()})});
+  const response=await fetch("/api/public/orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customerName:$("customerName").value.trim(),customerEmail:$("customerEmail").value.trim(),serviceId:$("serviceId").value,cvTemplate:$("cvTemplate").value,cvLanguage:$("cvLanguage").value,description:$("description").value.trim()})});
   const data=await response.json();
   if(!response.ok||!data.success)throw new Error(data.message||"تعذر إرسال الطلب");
   message.className="message ok";
