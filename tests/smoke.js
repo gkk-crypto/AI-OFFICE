@@ -3,6 +3,25 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 
+const serverSource = fs.readFileSync("server.js", "utf8");
+const routingStart = serverSource.indexOf("function selectEmployee(");
+const routingEnd = serverSource.indexOf("// EXECUTE AI ORDER", routingStart);
+assert.ok(routingStart >= 0 && routingEnd > routingStart, "employee routing function must exist");
+const routingContext = {};
+vm.runInNewContext(serverSource.slice(routingStart, routingEnd) + "\nthis.selectEmployee = selectEmployee;", routingContext);
+assert.equal(
+  routingContext.selectEmployee("خدمة ذكاء اصطناعي", "سوي لي مشروع خطير يجيب فلوس"),
+  "Sales AI",
+  "income-oriented business ideas must route to Sales AI"
+);
+assert.equal(
+  routingContext.selectEmployee("خطاب رسمي", "اكتب لي خطاب رسمي لموظف إدارة شركة"),
+  "Letters AI",
+  "formal letters must route to Letters AI"
+);
+assert.ok(serverSource.includes("لا تتوقف عند قالب فارغ"), "Letters AI must create a useful draft when details are missing");
+console.log("Employee routing and formal-letter prompt tests passed.");
+
 const html = fs.readFileSync("public/index.html", "utf8");
 const scriptStart = html.indexOf("<script>");
 const scriptEnd = html.lastIndexOf("</script>");

@@ -409,12 +409,21 @@ function selectEmployee(service, description) {
     return "Finance AI";
   }
 
+  // Commercial and income-oriented project requests belong to Sales AI.
+  // This catches requests such as "مشروع يجيب فلوس" instead of the generic fallback.
   if (
     text.includes("بيع") ||
     text.includes("مبيعات") ||
     text.includes("تسويق") ||
     text.includes("إعلان") ||
-    text.includes("اعلان")
+    text.includes("اعلان") ||
+    text.includes("ربح") ||
+    text.includes("فلوس") ||
+    text.includes("دخل") ||
+    text.includes("متجر") ||
+    text.includes("عملاء") ||
+    text.includes("مشروع تجاري") ||
+    text.includes("مشروع مربح")
   ) {
     return "Sales AI";
   }
@@ -437,7 +446,7 @@ function selectEmployee(service, description) {
 async function executeAIOrder(order) {
   const employee = selectEmployee(order.service, order.description);
   const roleInstructions = {
-    "Letters AI": "أنت كاتب مراسلات محترف. أنشئ خطابات ورسائل رسمية دقيقة وواضحة.",
+    "Letters AI": "أنت كاتب إداري محترف ومتخصص في الخطابات الرسمية السعودية. أنشئ مسودة خطاب مكتملة ومنسقة وجاهزة للتعديل والإرسال. ابدأ بعنوان الموضوع، ثم التاريخ والجهة والمخاطب والتحية، ثم متنًا واضحًا يتضمن الغرض والطلب، ثم خاتمة وبيانات المرسل والتوقيع. إذا لم يحدد العميل موضوع الخطاب أو بعض البيانات، فلا تتوقف عند قالب فارغ ولا تخترع معلومات؛ أنشئ نموذج خطاب إداري عام مفيدًا، وضع فقط الحقول الضرورية بين أقواس مربعة مثل [موضوع الخطاب] و[الطلب المطلوب]، ثم أضف في النهاية تنبيهًا قصيرًا يوضح ما يلزم استكماله. استخدم لغة رسمية طبيعية وتجنب الحشو.",
     "Reports AI": "أنت محلل وباحث. أنشئ تقارير منظمة ولا تختلق مصادر أو أرقامًا.",
     "Data AI": "أنت محلل بيانات. وضح المنهج والافتراضات ولا تدّع تحليل بيانات غير متاحة.",
     "Meetings AI": "أنت أمين اجتماعات. جهز محاضر وجداول أعمال وقرارات ومهامًا ومسؤوليات.",
