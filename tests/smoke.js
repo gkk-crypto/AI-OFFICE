@@ -83,7 +83,12 @@ async function json(path, options = {}) {
     const id = created.body.order.id;
     assert.match(created.body.accessToken, /^[a-f0-9]{64}$/i, "new orders must return a one-time customer access token");
     const customerWithoutToken = await fetch(base + "/api/portal/orders/" + id);
-    assert.equal(customerWithoutToken.status, 401, "customer order details must require the access token");
+    assert.equal(customerWithoutToken.status, 404, "customer order details must not reveal whether an order ID exists");
+    const customerWithWrongToken = await fetch(base + "/api/portal/orders/" + id, {
+      headers: { "x-order-access-token": "0".repeat(64) },
+      cache: "no-store"
+    });
+    assert.equal(customerWithWrongToken.status, 404, "invalid tokens must not reveal order existence");
     const customerWithToken = await fetch(base + "/api/portal/orders/" + id, {
       headers: { "x-order-access-token": created.body.accessToken },
       cache: "no-store"
