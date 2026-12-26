@@ -314,6 +314,7 @@ app.post("/api/public/orders", (req, res) => {
     customerEmail: validation.value.customerEmail,
     service: service.name,
     serviceId: service.id,
+    cvTemplate: service.id === "resume" && ["classic", "modern", "executive", "minimal"].includes(body.cvTemplate) ? body.cvTemplate : "classic",
     price: service.price,
     description: validation.value.description,
     status: "new",
@@ -908,7 +909,7 @@ app.get("/api/orders/:id/cv.docx", async (req, res) => {
     return res.status(400).json({ success: false, message: "تصدير الملفات متاح لطلبات السير الذاتية فقط." });
   }
   try {
-    const buffer = await buildCvDocx(order, req.query.template);
+    const buffer = await buildCvDocx(order, req.query.template || order.cvTemplate);
     const filename = `cv-${String(order.id).replace(/[^a-zA-Z0-9_-]/g, "")}.docx`;
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
@@ -931,7 +932,7 @@ app.get("/api/orders/:id/cv/print", (req, res) => {
   }
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "no-store");
-  return res.send(buildCvPrintHtml(order, req.query.template));
+  return res.send(buildCvPrintHtml(order, req.query.template || order.cvTemplate));
 });
 
 // =====================================================
