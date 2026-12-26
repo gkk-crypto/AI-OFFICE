@@ -67,8 +67,22 @@ async function json(path, options = {}) {
     assert.equal(portal.status, 200, "customer portal route must be available");
     assert.match(await portal.text(), /مساحة إنجازك الرقمية/, "portal route must serve the customer-facing page");
 
-    const health = await json("/api/health");
+    const healthResponse = await fetch(base + "/api/health");
+    const health = { status: healthResponse.status, body: await healthResponse.json() };
+    assert.equal(health.status, 200);
     assert.equal(health.body.status, "online");
+    assert.equal("model" in health.body, false, "health endpoint must not disclose model configuration");
+    assert.equal(healthResponse.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(healthResponse.headers.get("x-frame-options"), "DENY");
+    assert.ok(healthResponse.headers.get("content-security-policy"));
+    assert.equal(healthResponse.headers.get("access-control-allow-origin"), null, "cross-origin access must not be enabled by default");
+
+    const oversized = await fetch(base + "/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customerName: "X".repeat(1_100_000) })
+    });
+    assert.equal(oversized.status, 413, "oversized JSON payloads must be rejected");
 
     const cvOrder = await json("/api/orders", {
       method: "POST",
