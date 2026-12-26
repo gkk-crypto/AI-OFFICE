@@ -109,8 +109,9 @@ async function json(path, options = {}) {
       body: JSON.stringify({ message: "أرغب في معرفة خطوات تنفيذ طلبي" })
     });
     assert.equal(queuedCustomerMessage.status, 202, "customer messages must be saved even when AI is not configured");
-    assert.equal(queuedCustomerMessage.body.success, true);
-    assert.equal(queuedCustomerMessage.body.queued, true);
+    const queuedMessageBody = await queuedCustomerMessage.json();
+    assert.equal(queuedMessageBody.success, true);
+    assert.equal(queuedMessageBody.queued, true);
     const orderAfterMessage = await fetch(base + "/api/portal/orders/" + id, {
       headers: { "x-order-access-token": created.body.accessToken },
       cache: "no-store"
