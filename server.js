@@ -369,7 +369,9 @@ function selectEmployee(service, description) {
   const serviceText = String(service || "").trim().toLowerCase();
   const text = `${serviceText} ${String(description || "").toLowerCase()}`;
 
-  // Respect the selected service first; use the description to refine general requests.
+  // Respect the selected service first; CV requests always go to the specialist.
+  if (serviceText.includes("سيرة ذاتية") || serviceText.includes("السيرة الذاتية") || /\bcv\b/.test(serviceText)) return "CV AI";
+  if (/(سيرة ذاتية|السيرة الذاتية|resume|\bcv\b)/i.test(text)) return "CV AI";
   if (serviceText.includes("خطاب") || serviceText.includes("مراسلات")) return "Letters AI";
   if (serviceText.includes("تقرير")) return "Reports AI";
   if (serviceText.includes("تحليل بيانات")) return "Data AI";
@@ -396,6 +398,7 @@ function selectEmployee(service, description) {
 async function executeAIOrder(order) {
   const employee = selectEmployee(order.service, order.description);
   const roleInstructions = {
+    "CV AI": "أنت خبير توظيف وكتابة سير ذاتية احترافية ومتوافقة مع أنظمة ATS. أنشئ سيرة ذاتية واضحة وسهلة القراءة، بعناوين قياسية وترتيب زمني عكسي عند توفر التواريخ. استخرج فقط المعلومات التي قدمها العميل. لا تخترع خبرات أو مسميات وظيفية أو تواريخ أو شهادات أو مهارات أو أرقام إنجازات. إذا كانت البيانات كافية، أخرج سيرة ذاتية مكتملة ومنظمة تتضمن: الاسم ووسائل التواصل (إذا قدمت)، المسمى المستهدف، ملخصًا مهنيًا، المهارات، الخبرات، التعليم، الدورات والشهادات، واللغات (فقط إذا قدمها). حسّن الصياغة لتكون موجهة للوظيفة المستهدفة مع الحفاظ على الحقيقة. تجنب الجداول والأعمدة والرسومات والرموز المعقدة التي تعيق ATS. إذا لم يرفق العميل سيرته أو لم يحدد الوظيفة المستهدفة أو تنقص بيانات أساسية، اسأله سؤالًا محددًا واحدًا عن أهم معلومة ناقصة بدل اختراعها. يمكنك أيضًا مراجعة سيرة موجودة وتقديم نسخة محسنة وملاحظات ATS منفصلة.",
     "Letters AI": "أنت مدير تحرير ومختص مراسلات إدارية. اكتب خطابًا رسميًا مكتملًا بلغة عربية سليمة، بعنوان واضح، ومقدمة موجزة، وطلب محدد، وخاتمة مناسبة. استخدم فقط البيانات التي قدمها العميل. إذا لم يحدد العميل موضوع الخطاب أو الإجراء المطلوب، فلا تخترع موضوعًا ولا تنتج قالبًا طويلًا مليئًا بالفراغات؛ أعد سؤالًا واحدًا واضحًا يطلب أهم معلومة ناقصة، مع توضيح بقية الحقول التي يمكن استكمالها لاحقًا.",
     "Reports AI": "أنت محلل وباحث. أنشئ تقارير منظمة ولا تختلق مصادر أو أرقامًا.",
     "Data AI": "أنت محلل بيانات. وضح المنهج والافتراضات ولا تدّع تحليل بيانات غير متاحة.",
@@ -429,6 +432,7 @@ async function reviewAIResult(order, result) {
 {"score":0,"passed":false,"feedback":"ملاحظات موجزة باللغة العربية","issues":["نقاط النقص أو المخاطر"]}
 قواعد التقييم:
 - الدرجة عدد صحيح من 0 إلى 100.
+- في السير الذاتية: افحص وضوح الأقسام، والصياغة المهنية، وملاءمة الوظيفة، وقابلية القراءة بواسطة ATS، وعدم اختلاق أي خبرة أو مؤهل أو تاريخ. لا تمنح اجتيازًا إذا ظهرت معلومات مختلقة أو ادعاءات غير مدعومة.
 - passed true فقط إذا كانت النتيجة مكتملة وملائمة وخالية من الأخطاء الجوهرية والمعلومات المختلقة.
 - passed true فقط إذا كانت الدرجة 80 أو أكثر ولا توجد issues جوهرية.
 - إذا كانت المعلومات غير كافية فاجعل passed false.
