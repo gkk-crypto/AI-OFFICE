@@ -1356,6 +1356,11 @@ function renderOrder(order){
           >
             👁️ عرض النتيجة
           </button>
+
+          ${selectEmployee(order.service, order.description) === "CV AI" ? `
+          <button class="action-btn" onclick="downloadCvWord('${escapeHtml(order.id)}')">📄 تنزيل Word</button>
+          <button class="action-btn" onclick="printCv('${escapeHtml(order.id)}')">🖨️ طباعة / PDF</button>
+          ` : ""}
           `
           :
           ""
@@ -1745,6 +1750,9 @@ async function deliverOrder(id){
 /* =====================================================
    عرض نتيجة AI
 ===================================================== */
+
+function downloadCvWord(id){ window.location.assign(`/api/orders/${encodeURIComponent(id)}/cv.docx`); }
+function printCv(id){ window.open(`/api/orders/${encodeURIComponent(id)}/cv/print`, "_blank", "noopener"); }
 
 async function showResult(id){
 
