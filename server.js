@@ -315,6 +315,7 @@ app.post("/api/public/orders", (req, res) => {
     service: service.name,
     serviceId: service.id,
     cvTemplate: service.id === "resume" && ["classic", "modern", "executive", "minimal"].includes(body.cvTemplate) ? body.cvTemplate : "classic",
+    cvLanguage: service.id === "resume" && ["ar", "en", "bilingual"].includes(body.cvLanguage) ? body.cvLanguage : "ar",
     price: service.price,
     description: validation.value.description,
     status: "new",
@@ -578,13 +579,22 @@ async function executeAIOrder(order) {
     "Operations AI": "أنت مستشار تشغيل. قدم خطوات تنفيذ ومسؤوليات ومؤشرات أداء ومخاطر.",
     "AI General Office": "أنت مساعد أعمال عام. نفذ المطلوب بدقة وبصياغة احترافية."
   };
+  const cvLanguage = ["ar", "en", "bilingual"].includes(order.cvLanguage) ? order.cvLanguage : "ar";
+  const languageInstruction = employee === "CV AI"
+    ? ({
+        ar: "لغة السيرة المطلوبة: العربية فقط. اكتب جميع أقسام السيرة ومحتواها بالعربية، واتجاه القراءة من اليمين إلى اليسار.",
+        en: "Resume language: English only. Write every section and all resume content in professional English, with left-to-right reading direction.",
+        bilingual: "Language selection: bilingual Arabic + English. Produce TWO complete equivalent versions in this exact order, not mixed line-by-line: first the complete Arabic resume, then the complete English resume. Start the Arabic version with the exact standalone marker [[ARABIC VERSION]], and start the English version with the exact standalone marker [[ENGLISH VERSION]]. Translate all factual content faithfully; do not add, omit, or invent details between versions."
+      })[cvLanguage]
+    : "";
   const prompt = `
 ${roleInstructions[employee] || roleInstructions["AI General Office"]}
 الخدمة المطلوبة: ${order.service}
 وصف العميل: ${order.description}
+${employee === "CV AI" ? languageInstruction : ""}
 معلومة نظامية: order.customerName هو اسم مقدم الطلب/العميل وليس بالضرورة اسم صاحب المستند أو السيرة الذاتية؛ لا تستخدمه داخل مخرج الخدمة إلا إذا ورد صراحة في وصف الطلب.
 قواعد التنفيذ:
-- اكتب باللغة العربية ما لم يطلب العميل لغة أخرى.
+- التزم باللغة المحددة للعميل في خدمة السيرة الذاتية. للخدمات الأخرى اكتب باللغة العربية ما لم يطلب العميل لغة أخرى.
 - قدم مخرجًا عمليًا مكتملًا ومنظمًا وقابلًا للاستخدام.
 - لا تخترع بيانات أو مصادر أو نتائج أو التزامات غير مذكورة.
 - اذكر الافتراضات أو المعلومات الناقصة عند تأثيرها على النتيجة.
@@ -810,21 +820,27 @@ function cvResultToParagraphs(result) {
 function buildCvPrintHtml(order, requestedTemplate = "classic") {
   const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
   const fontFamily = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
+  const cvLanguage = ["ar", "en", "bilingual"].includes(order.cvLanguage) ? order.cvLanguage : "ar";
   const synthetic = isSyntheticCV(order);
   const lines = cvResultToParagraphs(order.aiResult);
+  let paragraphLanguage = cvLanguage === "en" ? "en" : "ar";
   const body = lines.map(line => {
+    if (line === "[[ARABIC VERSION]]") { paragraphLanguage = "ar"; return '<h2 class="rtl" lang="ar" dir="rtl">السيرة الذاتية — النسخة العربية</h2>'; }
+    if (line === "[[ENGLISH VERSION]]") { paragraphLanguage = "en"; return '<h2 class="ltr" lang="en" dir="ltr">Resume — English Version</h2>'; }
+    const directionClass = paragraphLanguage === "en" ? "ltr" : "rtl";
+    const direction = directionClass;
     const heading = line.match(/^#{1,3}\s+(.+)$/);
-    if (heading) return `<h2>${escapeHtml(heading[1].replace(/\*\*/g, ""))}</h2>`;
-    if (/^[-*]\s+/.test(line)) return `<p class="bullet">• ${escapeHtml(line.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))}</p>`;
-    return `<p>${escapeHtml(line.replace(/\*\*/g, ""))}</p>`;
+    if (heading) return `<h2 class="${directionClass}" lang="${paragraphLanguage}" dir="${direction}">${escapeHtml(heading[1].replace(/\*\*/g, ""))}</h2>`;
+    if (/^[-*]\s+/.test(line)) return `<p class="bullet ${directionClass}" lang="${paragraphLanguage}" dir="${direction}">• ${escapeHtml(line.replace(/^[-*]\s+/, "").replace(/\*\*/g, ""))}</p>`;
+    return `<p class="${directionClass}" lang="${paragraphLanguage}" dir="${direction}">${escapeHtml(line.replace(/\*\*/g, ""))}</p>`;
   }).join("\n");
   const warning = synthetic
     ? '<div class="warning">نسخة تجريبية — تتضمن بيانات افتراضية ولا تصلح للتقديم الوظيفي.</div>'
     : '<div class="notice">مسودة للمراجعة: تحقق من صحة جميع البيانات قبل اعتماد السيرة الذاتية.</div>';
   return `<!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="${cvLanguage === "en" ? "en" : "ar"}" dir="${cvLanguage === "en" ? "ltr" : "rtl"}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>السيرة الذاتية - ${escapeHtml(order.customerName)}</title>
+<title>${cvLanguage === "en" ? "Resume" : "السيرة الذاتية"} - ${escapeHtml(order.customerName)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -833,6 +849,7 @@ function buildCvPrintHtml(order, requestedTemplate = "classic") {
 body{font-family:"${fontFamily}",Arial,Tahoma,sans-serif;color:#172033;line-height:1.25;max-width:800px;margin:30px auto;padding:0 24px}
 h1{font-size:24pt;text-align:center;margin:0 0 18px}h2{font-size:14pt;margin:16px 0 6px;border-bottom:1px solid #d8dee8;padding-bottom:4px}
 p{margin:5px 0;font-size:11.5pt}.bullet{padding-right:12px}
+.rtl{direction:rtl;text-align:right}.ltr{direction:ltr;text-align:left}
 .warning,.notice{padding:10px 14px;margin:0 0 18px;border:1px solid #d97706;background:#fff7ed;color:#92400e;border-radius:8px;font-weight:bold}
 .notice{border-color:#94a3b8;background:#f8fafc;color:#334155}
 .toolbar{display:flex;justify-content:center;gap:10px;margin:20px 0}
@@ -844,22 +861,23 @@ button{padding:10px 18px;border:0;border-radius:8px;background:#312e81;color:#ff
 @media print{body{margin:0;padding:0}.toolbar{display:none}}
 </style></head>
 <body><div class="toolbar"><button onclick="window.print()">طباعة / حفظ PDF</button></div>
-<main class="cv cv-${template}"><h1>السيرة الذاتية</h1>${warning}${body}</main>
+<main class="cv cv-${template}"><h1>${cvLanguage === "en" ? "Resume" : "السيرة الذاتية"}</h1>${warning}${body}</main>
 </body></html>`;
 }
 
 async function buildCvDocx(order, requestedTemplate = "classic") {
   const template = ["classic", "modern", "executive", "minimal"].includes(requestedTemplate) ? requestedTemplate : "classic";
   const fontFamily = ({ classic: "Arial", modern: "Cairo", executive: "Arial", minimal: "Tajawal" })[template];
+  const cvLanguage = ["ar", "en", "bilingual"].includes(order.cvLanguage) ? order.cvLanguage : "ar";
   const accent = ({ classic: "243247", modern: "2563A6", executive: "344054", minimal: "475569" })[template];
   const cvTextRun = (text, options = {}) => new TextRun({ ...options, text, font: fontFamily });
   const synthetic = isSyntheticCV(order);
   const paragraphs = [
     new Paragraph({
-      children: [cvTextRun(template === "executive" ? "السيرة الذاتية المهنية" : "السيرة الذاتية", { bold: true, size: 46, color: accent })],
+      children: [cvTextRun(cvLanguage === "en" ? "Professional Resume" : (template === "executive" ? "السيرة الذاتية المهنية" : "السيرة الذاتية"), { bold: true, size: 46, color: accent })],
       heading: HeadingLevel.TITLE,
-      alignment: template === "modern" || template === "minimal" ? AlignmentType.RIGHT : AlignmentType.CENTER,
-      bidirectional: true,
+      alignment: cvLanguage === "en" ? AlignmentType.LEFT : (template === "modern" || template === "minimal" ? AlignmentType.RIGHT : AlignmentType.CENTER),
+      bidirectional: cvLanguage !== "en",
       spacing: { after: 300 }
     })
   ];
@@ -878,7 +896,18 @@ async function buildCvDocx(order, requestedTemplate = "classic") {
       spacing: { after: 240 }
     }));
   }
+  let paragraphLanguage = cvLanguage === "en" ? "en" : "ar";
   for (const line of cvResultToParagraphs(order.aiResult)) {
+    if (line === "[[ARABIC VERSION]]") {
+      paragraphLanguage = "ar";
+      paragraphs.push(new Paragraph({ children: [cvTextRun("السيرة الذاتية — النسخة العربية", { bold: true, color: accent, size: 28 })], alignment: AlignmentType.RIGHT, bidirectional: true, spacing: { before: 260, after: 180 } }));
+      continue;
+    }
+    if (line === "[[ENGLISH VERSION]]") {
+      paragraphLanguage = "en";
+      paragraphs.push(new Paragraph({ children: [cvTextRun("Resume — English Version", { bold: true, color: accent, size: 28 })], alignment: AlignmentType.LEFT, bidirectional: false, spacing: { before: 260, after: 180 } }));
+      continue;
+    }
     const heading = line.match(/^#{1,3}\s+(.+)$/);
     const isBullet = /^[-*]\s+/.test(line);
     const text = line.replace(/^#{1,3}\s+/, "").replace(/^[-*]\s+/, "").replace(/\*\*/g, "");
@@ -886,8 +915,8 @@ async function buildCvDocx(order, requestedTemplate = "classic") {
       children: [cvTextRun(text, { bold: Boolean(heading), color: heading ? accent : "172033", size: heading ? 28 : 23 })],
       heading: heading ? HeadingLevel.HEADING_2 : undefined,
       bullet: isBullet ? { level: 0 } : undefined,
-      alignment: AlignmentType.RIGHT,
-      bidirectional: true,
+      alignment: paragraphLanguage === "en" ? AlignmentType.LEFT : AlignmentType.RIGHT,
+      bidirectional: paragraphLanguage !== "en",
       spacing: { after: heading ? 120 : 80 }
     }));
   }
@@ -986,6 +1015,8 @@ app.post("/api/orders", (req, res) => {
 
     description:
       String(description || "").trim(),
+
+    cvLanguage: ["ar", "en", "bilingual"].includes(req.body && req.body.cvLanguage) ? req.body.cvLanguage : "ar",
 
     status: "new",
 
