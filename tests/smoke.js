@@ -57,6 +57,8 @@ async function json(path, options = {}) {
 
     const allowedDashboard = await json("/api/dashboard");
     assert.equal(allowedDashboard.status, 200);
+    const baselineRevenue = Number(allowedDashboard.body.revenue || 0);
+    const baselinePaidOrders = Number(allowedDashboard.body.paidOrders || 0);
 
     const catalog = await json("/api/public/services");
     assert.equal(catalog.status, 200);
@@ -69,13 +71,16 @@ async function json(path, options = {}) {
         customerEmail: "customer@example.com",
         serviceId: "resume",
         cvTemplate: "modern",
-        description: "إنشاء سيرة ذاتية احترافية",
+        description: "صاحب السيرة: أحمد محمد العتيبي. إنشاء سيرة ذاتية احترافية.",
         price: 1
       })
     });
     assert.equal(publicOrder.status, 201);
     assert.equal(publicOrder.body.order.price, 59, "public order price must come from server catalog");
     assert.equal(publicOrder.body.order.paymentStatus, "unpaid");
+    const afterUnpaidPublicOrder = await json("/api/dashboard");
+    assert.equal(afterUnpaidPublicOrder.body.revenue, baselineRevenue, "an unpaid storefront order must not increase revenue");
+    assert.equal(afterUnpaidPublicOrder.body.paidOrders, baselinePaidOrders, "an unpaid storefront order must not increase paid-order count");
     const storedPublicOrder = await json(`/api/orders/${publicOrder.body.order.id}`);
     assert.equal(storedPublicOrder.body.order.cvTemplate, "modern", "selected CV template must be saved on the order");
     assert.equal(publicOrder.body.order.status, "new");
@@ -97,6 +102,9 @@ async function json(path, options = {}) {
     });
     assert.equal(created.status, 201);
     const id = created.body.order.id;
+    const afterUnpaidInternalOrder = await json("/api/dashboard");
+    assert.equal(afterUnpaidInternalOrder.body.revenue, baselineRevenue, "an unpaid internal order must not increase revenue");
+    assert.equal(afterUnpaidInternalOrder.body.paidOrders, baselinePaidOrders, "an unpaid internal order must not increase paid-order count");
     const emptyCvExport = await json(`/api/orders/${id}/cv.docx`);
     assert.equal(emptyCvExport.status, 409, "CV export must reject orders without a generated CV result");
 
@@ -143,7 +151,8 @@ async function json(path, options = {}) {
     });
     assert.equal(confirmPayment.status, 200);
     const paidDashboard = await json("/api/dashboard");
-    assert.equal(paidDashboard.body.revenue, 25, "revenue must count paid orders only");
+    assert.equal(paidDashboard.body.revenue, baselineRevenue + 25, "revenue must increase only by the newly paid order");
+    assert.equal(paidDashboard.body.paidOrders, baselinePaidOrders + 1, "paid-order count must increase only after payment confirmation");
 
     const bypass = await json(`/api/orders/${id}/status`, {
       method: "PATCH",
