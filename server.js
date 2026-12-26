@@ -369,13 +369,13 @@ function selectEmployee(service, description) {
   const serviceText = String(service || "").normalize("NFKC").trim().toLowerCase();
   const descriptionText = String(description || "").normalize("NFKC").trim().toLowerCase();
   const text = `${serviceText} ${descriptionText}`;
-  const cvPattern = /(سيرة\\s*ذاتية|السيرة\\s*الذاتية|resume|\\bcv\\b)/i;
+  const cvPattern = /(سيرة\s*ذاتية|السيرة\s*الذاتية|resume|\bcv\b)/i;
 
   // The selected service is authoritative; use the description only as a fallback.
   if (cvPattern.test(serviceText)) return "CV AI";
   if (/(خطاب|مراسلات)/.test(serviceText)) return "Letters AI";
   if (/تقرير/.test(serviceText)) return "Reports AI";
-  if (/تحليل\\s*بيانات/.test(serviceText)) return "Data AI";
+  if (/تحليل\s*بيانات/.test(serviceText)) return "Data AI";
   if (/اجتماع/.test(serviceText)) return "Meetings AI";
   if (/مالية/.test(serviceText)) return "Finance AI";
   if (/(مبيعات|تسويق)/.test(serviceText)) return "Sales AI";
